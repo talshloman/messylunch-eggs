@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://eggs.messylunch.com/sitemap.xml
