@@ -9,26 +9,27 @@
 <meta name="theme-color" content="#5cbfe0">
 <title>שכנים: ביצים מהמרפסת, ביחד</title>
 <link rel="icon" href="../icon.svg">
-<link rel="stylesheet" href="v-bbf2d7e504/base.css">
-<link rel="modulepreload" href="v-bbf2d7e504/main.js">
-<link rel="modulepreload" href="v-bbf2d7e504/net.js">
-<link rel="modulepreload" href="v-bbf2d7e504/render.js">
-<link rel="modulepreload" href="v-bbf2d7e504/rules.js">
-<link rel="modulepreload" href="v-bbf2d7e504/strings.js">
-<link rel="modulepreload" href="v-bbf2d7e504/trust.js">
-<link rel="modulepreload" href="v-bbf2d7e504/src/compat.js">
-<link rel="modulepreload" href="v-bbf2d7e504/src/config.js">
-<link rel="modulepreload" href="v-bbf2d7e504/src/input.js">
-<link rel="modulepreload" href="v-bbf2d7e504/src/audio.js">
-<link rel="modulepreload" href="v-bbf2d7e504/src/fullscreen.js">
-<link rel="modulepreload" href="v-bbf2d7e504/src/engine.js">
-<link rel="modulepreload" href="v-bbf2d7e504/src/air.js">
-<link rel="modulepreload" href="v-bbf2d7e504/src/strings.js">
-<link rel="modulepreload" href="v-bbf2d7e504/src/pen.js">
-<link rel="modulepreload" href="v-bbf2d7e504/src/scenery.js">
-<link rel="modulepreload" href="v-bbf2d7e504/src/cast.js">
-<link rel="modulepreload" href="v-bbf2d7e504/src/flyers.js">
-<link rel="stylesheet" href="v-bbf2d7e504/style.css">
+<link rel="stylesheet" href="v-6953b553a3/base.css">
+<link rel="modulepreload" href="v-6953b553a3/main.js">
+<link rel="modulepreload" href="v-6953b553a3/net.js">
+<link rel="modulepreload" href="v-6953b553a3/render.js">
+<link rel="modulepreload" href="v-6953b553a3/rules.js">
+<link rel="modulepreload" href="v-6953b553a3/strings.js">
+<link rel="modulepreload" href="v-6953b553a3/trust.js">
+<link rel="modulepreload" href="v-6953b553a3/src/compat.js">
+<link rel="modulepreload" href="v-6953b553a3/src/config.js">
+<link rel="modulepreload" href="v-6953b553a3/src/input.js">
+<link rel="modulepreload" href="v-6953b553a3/src/audio.js">
+<link rel="modulepreload" href="v-6953b553a3/src/fullscreen.js">
+<link rel="modulepreload" href="v-6953b553a3/src/engine.js">
+<link rel="modulepreload" href="v-6953b553a3/src/air.js">
+<link rel="modulepreload" href="v-6953b553a3/src/strings.js">
+<link rel="modulepreload" href="v-6953b553a3/src/side.js">
+<link rel="modulepreload" href="v-6953b553a3/src/pen.js">
+<link rel="modulepreload" href="v-6953b553a3/src/scenery.js">
+<link rel="modulepreload" href="v-6953b553a3/src/cast.js">
+<link rel="modulepreload" href="v-6953b553a3/src/flyers.js">
+<link rel="stylesheet" href="v-6953b553a3/style.css">
 </head>
 <body>
 <canvas id="street" tabindex="0" role="application" aria-label="הרחוב בין שתי המרפסות. חצים מכוונים, רווח זורק, R פותח תבנית חדשה."></canvas>
@@ -60,7 +61,7 @@
       <li>פגיעה במטוס נותנת ביצים בלי הגבלה רק למי שפגע.</li>
     </ul>
     <ul data-way="room">
-      <li>אתם במרפסת משמאל, החבר במרפסת ממול. הניקוד משותף.</li>
+      <li>אתם בבניין הוורוד, החבר בכחול. הניקוד משותף.</li>
       <li>מישהו עולה אל החבר? זרקו ביצה על העיגול האדום בבניין שלו. רק אתם יכולים להציל אותו.</li>
       <li>פגעתם שניכם באותו אדם? הנקודות כפולות.</li>
       <li>הפילו את רחפן המשטרה לפני שיזעיק שוטרים. פגיעה במטוס נותנת לשניכם ביצים בלי הגבלה.</li>
@@ -74,7 +75,7 @@
       <button type="button" id="btn-back" class="primary" hidden>שוב עם אותו חבר/ה</button>
       <button type="button" id="btn-invite" class="primary" disabled>להזמין חבר/ה</button>
       <button type="button" id="btn-bot" disabled>לשחק עם המחשב</button>
-      <div class="row links"><a href="../">למשחק הרגיל</a><a href="../privacy.html">פרטיות</a><a href="../en/together/" lang="en" hreflang="en">English</a></div>
+      <div class="row links"><button type="button" data-side></button><a href="../">למשחק הרגיל</a><a href="../privacy.html">פרטיות</a><a href="../en/together/" lang="en" hreflang="en">English</a></div>
     </div>
   </section>
   <section id="wait" class="panel" aria-labelledby="wait-title" hidden>
@@ -90,18 +91,18 @@
   <section id="join" class="panel" aria-labelledby="join-title" hidden>
     <h1 id="join-title"><span data-way="room">הזמינו אותך לשחק ביחד</span><span data-way="vs" hidden>הזמינו אותך לקרב ביצים</span></h1>
     <ul data-way="vs" hidden>
-      <li>אתם במרפסת משמאל. שתי דקות, ומי שצובר יותר מנצח.</li>
+      <li>אתם בבניין הוורוד. שתי דקות, ומי שצובר יותר מנצח.</li>
       <li>גוררים אחורה ומשחררים. ביצה בפנים של היריב: 50 נקודות.</li>
       <li>ביצה או שוטר בדרך אליכם? "לברוח" מקפיץ קומה.</li>
       <li>מי שנתפס יוצא ל-5 שניות.</li>
     </ul>
     <ul data-way="room">
-      <li>אתם במרפסת משמאל, החבר במרפסת ממול. הניקוד משותף.</li>
+      <li>אתם בבניין הוורוד, החבר בכחול. הניקוד משותף.</li>
       <li>גוררים אחורה ומשחררים כדי לזרוק.</li>
       <li>מישהו עולה אל החבר? זרקו ביצה על העיגול האדום בבניין שלו. רק אתם יכולים להציל אותו.</li>
     </ul>
     <button type="button" id="btn-join" class="primary" disabled>יאללה, לשחק</button>
-    <div class="row links"><a href="../privacy.html">פרטיות</a><a href="../en/together/" lang="en" hreflang="en">English</a></div>
+    <div class="row links"><button type="button" data-side></button><a href="../privacy.html">פרטיות</a><a href="../en/together/" lang="en" hreflang="en">English</a></div>
   </section>
   <section id="over" class="panel" role="dialog" aria-modal="true" aria-labelledby="over-title" hidden>
     <h2 id="over-title"></h2>
@@ -119,6 +120,6 @@
     </div>
   </section>
 </main>
-<script type="module" src="v-bbf2d7e504/main.js"></script>
+<script type="module" src="v-6953b553a3/main.js"></script>
 </body>
 </html>
