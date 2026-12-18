@@ -8,6 +8,7 @@ import { throwSpeed } from './src/engine.js';
 import { createRenderer, mirror, mirrorEvent } from './render.js';
 import { connect, newCode, CODE } from './net.js';
 import { T } from './src/strings.js';
+import { side, sideButtons } from './src/side.js';
 import { U } from './strings.js';
 import { snapshotOk, throwOk, floorOk, timeOk } from './trust.js';
 
@@ -22,7 +23,7 @@ const STEP = 1 / 60;
 const SEND = 1 / 15;
 
 const canvas = $('street');
-const renderer = createRenderer(canvas);
+const renderer = createRenderer(canvas, () => side.right);
 let mode = ''; // 'bot' | 'net'
 let versus = false; // one against the other
 let seat = 0;
@@ -66,7 +67,7 @@ function begin(seed) {
   renderer.reset();
   if (mode === 'bot') bot = createBot(1, { ...(versus ? RIVAL : NEIGHBOUR), seed });
   show('play');
-  if (versus) toast(U.toast.start);
+  if (versus) toast(U.toast.start(side.right));
 }
 
 // ---------- two players ----------
@@ -242,6 +243,7 @@ function message(m) {
 // ---------- playing ----------
 const input = createInput(canvas, {
   active: () => screen === 'play',
+  flip: () => side.right,
   onThrow: toss,
   onTap() {},
   onKey(code) {
@@ -328,6 +330,10 @@ function finish() {
   const facts = g.vs ? [other.points, me.faces, me.caught] : [me.saves, other.saves, g.combos];
   $('over-title').textContent = !g.vs ? U.end.room : lead > 0 ? U.end.won : lead < 0 ? U.end.lost : U.end.tie;
   $('over-score').textContent = g.vs ? me.points : g.score;
+  // Together: who brought how much of it, the bigger share marked, for a little rivalry.
+  $('over-split').hidden = g.vs;
+  $('over-split').dataset.lead = Math.sign(lead);
+  [...$('over-split').children].forEach((el, i) => (el.textContent = U.split[i]([me, other][i].points)));
   [...document.querySelectorAll('#over dl > div')].forEach((row, i) => [row.children[0].textContent, row.children[1].textContent] = [names[i], facts[i]]);
   input.cancel();
   note();
@@ -505,6 +511,7 @@ $('btn-again').addEventListener('click', again);
 setInterval(() => here && line?.send({ k: 'ping', at: performance.now() }), 3000);
 new ResizeObserver(() => (resized = true)).observe(canvas);
 renderer.resize();
+sideButtons(document.querySelectorAll('[data-side]'), T.side);
 for (const id of ['btn-invite', 'btn-bot', 'btn-join']) $(id).disabled = false; // a tap before this point would be lost
 show('start');
 // The two ways to play: on the first screen, and for whoever opens an invitation.

@@ -4,7 +4,7 @@ import { english } from './src/strings.js';
 
 export const HE = {
   toast: {
-    start: 'ביצה או שוטר בדרך אליך? הכפתור "לברוח" משמאל',
+    start: (right) => `ביצה או שוטר בדרך אליך? הכפתור "לברוח" ${right ? 'מימין' : 'משמאל'}`,
     save: ['הצלת את החבר!', 'החבר הציל אותך!'],
     drone: ['רחפן משטרה בדרך אליך! הפילו אותו', 'רחפן משטרה בדרך אל החבר! הפילו אותו'],
     filmed: 'הרחפן הזעיק שוטרים!',
@@ -54,6 +54,7 @@ export const HE = {
   go: 'יאללה!',
   again: 'עוד סיבוב',
   facts: { vs: ['היריב', 'ביצים בפנים', 'תפסו אותך'], room: ['הצלת את החבר', 'החבר הציל אותך', 'פגיעות ביחד'] },
+  split: [(n) => `שלך: ${n}`, (n) => `של החבר: ${n}`],
   end: { room: 'תפסו את שניכם', won: 'ניצחת!', lost: 'היריב ניצח', tie: 'תיקו!' },
   invite: 'להזמין חבר/ה',
   inviteOther: 'להזמין מישהו אחר',
@@ -62,7 +63,7 @@ export const HE = {
 
 export const EN = {
   toast: {
-    start: 'Egg or cop on the way? Hit "Escape" on the left',
+    start: (right) => `Egg or cop on the way? Hit "Escape" on the ${right ? 'right' : 'left'}`,
     save: ['You saved your friend!', 'Your friend saved you!'],
     drone: ['Police drone coming for you! Drop it', 'Police drone after your friend! Drop it'],
     filmed: 'The drone called the police!',
@@ -111,6 +112,7 @@ export const EN = {
   go: 'Let\'s go!',
   again: 'Play again',
   facts: { vs: ['Your rival', 'Eggs in the face', 'Times caught'], room: ['You saved them', 'They saved you', 'Hits together'] },
+  split: [(n) => `Yours: ${n}`, (n) => `Your friend's: ${n}`],
   end: { room: 'They got you both', won: 'You won!', lost: 'Your rival won', tie: 'A tie!' },
   invite: 'Invite a friend',
   inviteOther: 'Invite somebody else',

@@ -1,5 +1,6 @@
-// Draws the shared street. Everybody sees their own balcony on the left: for
-// seat 1 the whole game is mirrored before it gets here.
+// Draws the shared street with my own balcony on the left: for seat 1 the whole
+// game is mirrored before it gets here. Whoever chose the right side gets the
+// finished picture mirrored.
 import { WORLD, RULES, PEOPLE } from './src/config.js';
 import { throwSpeed } from './src/engine.js';
 import { INK, YOLK, WHITE, clamp, easeOut, createPen, createSprites } from './src/pen.js';
@@ -26,7 +27,7 @@ export function mirror(g) {
 }
 export const mirrorEvent = (e) => ({ ...e, ...('x' in e && { x: W - e.x }), ...('from' in e && { from: -e.from }), ...('seat' in e && { seat: 1 - e.seat }) });
 
-export function createRenderer(canvas) {
+export function createRenderer(canvas, flip = () => false) {
   const c = canvas.getContext('2d');
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const pen = createPen(c);
@@ -155,6 +156,10 @@ export function createRenderer(canvas) {
     const eye = g.eggs.find((e) => e.vx) ?? null; // the one somebody threw
 
     c.save();
+    if (flip()) {
+      c.translate(w, 0);
+      c.scale(-1, 1);
+    }
     scenery.sky('street', w, h, s, T);
     c.translate((w - W * s) / 2 + Math.sin(T * 71) * shake, h - GROUND * s + Math.cos(T * 83) * shake * 0.7);
     c.scale(s, s);
@@ -309,7 +314,7 @@ export function createRenderer(canvas) {
       // red: after me. blue: after the neighbour
       const color = p.target ? '#4aa3ff' : '#ff4d4d';
       const hop = calm.matches ? 0 : Math.abs(Math.sin(T * 9)) * 6;
-      pen.label(p.target ? '▶' : '◀', p.x, y + 16 - hop, 34, color);
+      pen.label(!!p.target !== flip() ? '▶' : '◀', p.x, y + 16 - hop, 34, color);
     }
   }
 

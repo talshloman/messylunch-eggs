@@ -51,7 +51,7 @@ export function createWeather(c, pen) {
     }
     if (twist?.wind) {
       const dir = Math.sign(twist.wind);
-      c.strokeStyle = 'rgba(255,255,255,.75)';
+      c.strokeStyle = `rgba(255,255,255,${0.75 * Math.min(1, Math.abs(twist.wind) / 110)})`; // a gust comes and goes softly
       c.lineWidth = Math.max(2, 3.4 * s);
       c.lineCap = 'round';
       for (let i = 0; i < 7; i++) {

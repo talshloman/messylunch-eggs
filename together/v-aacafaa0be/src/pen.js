@@ -72,13 +72,34 @@ export function createSprites(c) {
 }
 
 export function createPen(c) {
+  // Light from the upper left: inside every outlined shape, a soft dark band along
+  // the lower right edge and a bright one along the upper left. Any shape, no sizes needed.
+  function volume(path) {
+    c.save();
+    c.clip();
+    c.lineJoin = 'round';
+    for (const [dx, dy, color, lw] of [[-4, -5, 'rgba(43,37,64,.17)', 12], [-2, -2.5, 'rgba(43,37,64,.1)', 6], [3, 4, 'rgba(255,255,255,.32)', 5]]) {
+      c.translate(dx, dy);
+      c.beginPath();
+      path();
+      c.strokeStyle = color;
+      c.lineWidth = lw;
+      c.stroke();
+      c.translate(-dx, -dy);
+    }
+    c.restore();
+    c.beginPath();
+    path();
+  }
   const pen = {
-    shape(fill, path, width = 2.6) {
+    // solid: lit like a body. Glass and openings are holes, not bodies: false.
+    shape(fill, path, width = 2.6, solid = true) {
       c.beginPath();
       path();
       c.fillStyle = fill;
       c.fill();
       if (!width) return;
+      if (solid && width >= 2) volume(path);
       c.strokeStyle = INK;
       c.lineWidth = width;
       c.lineJoin = 'round';
@@ -88,12 +109,13 @@ export function createPen(c) {
     limb(points, color, width) {
       c.lineCap = 'round';
       c.lineJoin = 'round';
-      for (const [col, lw] of [[INK, width + 4.6], [color, width]]) {
+      const off = width * 0.18;
+      for (const [col, lw, dx] of [[INK, width + 4.6, 0], [color, width, 0], ['rgba(255,255,255,.3)', width * 0.3, -off]]) {
         c.strokeStyle = col;
         c.lineWidth = lw;
         c.beginPath();
-        c.moveTo(points[0], points[1]);
-        for (let i = 2; i < points.length; i += 2) c.lineTo(points[i], points[i + 1]);
+        c.moveTo(points[0] + dx, points[1] + dx);
+        for (let i = 2; i < points.length; i += 2) c.lineTo(points[i] + dx, points[i + 1] + dx);
         c.stroke();
       }
     },
@@ -129,6 +151,15 @@ export function createPen(c) {
       c.restore();
     },
     label(str, x, y, size, color) {
+      // Words stay readable where the street is drawn mirrored.
+      if (c.getTransform().a < 0) {
+        c.save();
+        c.translate(x, y);
+        c.scale(-1, 1);
+        pen.label(str, 0, 0, size, color);
+        c.restore();
+        return;
+      }
       const hebrew = /[\u0590-\u05ff]/.test(str);
       c.font = `${hebrew ? 700 : 900} ${size}px system-ui, "Segoe UI", sans-serif`;
       c.textAlign = 'center';
