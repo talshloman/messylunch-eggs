@@ -9,10 +9,10 @@ export const HE = {
   climbed: (n) => `עולים לקומה ${n}!`,
   inside: { police: 'שוטר במדרגות!', suit: 'איש העסקים במדרגות!' },
   fooled: { police: 'השוטר לא מצא אותך!', suit: 'איש העסקים לא מצא אותך!' },
-  escape: { up: 'סולם למעלה', down: 'חבל למטה' },
+  escape: { up: 'סולם למעלה', down: 'חבל למטה', heli: 'מסוק לבניין ממול' },
   price: (cost, missing) => (missing ? `חסרות ${missing} נקודות` : `${cost} נקודות`),
   alarm: (who, ways, cost) => {
-    const keys = [ways.up && 'W סולם למעלה', ways.down && 'S חבל למטה'].filter(Boolean).join(', ');
+    const keys = [ways.up && 'W סולם למעלה', ways.down && 'S חבל למטה', ways.heli && 'H מסוק'].filter(Boolean).join(', ');
     return `${HE.inside[who]} ${ways.missing ? HE.price(cost, ways.missing) : `${keys}, ${cost} נקודות`}`;
   },
   install: {
@@ -35,6 +35,9 @@ export const HE = {
   gift: 'משלוח! ביצים בלי הגבלה',
   freeEggs: 'ביצים בלי הגבלה',
   police: 'המשטרה בדרך!',
+  gust: (right) => `רוחות חזקות! הביצים נסחפות ${right ? 'ימינה' : 'שמאלה'}`,
+  calm: 'הרוח נרגעה',
+  ice: { ready: (n) => `${n} פגיעות ברצף! ביצת קרח ביד`, freeze: 'הרחוב קפא! 5 שניות לזרוק', thaw: 'הקרח נמס', streak: (n, need) => `${n} מתוך ${need} פגיעות ברצף לביצת קרח`, held: 'ביצת קרח ביד: הזריקה הבאה מקפיאה את הרחוב' },
   caught: { police: 'המשטרה תפסה אותך', suit: 'איש העסקים עלה אליך' },
   record: 'שיא חדש!',
   best: (n) => `השיא שלך: ${n}`,
@@ -88,6 +91,13 @@ export const HE = {
   },
   easy: (on) => `מצב נגיש: ${on ? 'פועל' : 'כבוי'}`,
   side: (right) => `צד: ${right ? 'ימין' : 'שמאל'}`,
+  ammo: {
+    name: { tomato: 'עגבנייה', balloon: 'בלון מים', sticky: 'ביצה דביקה' },
+    next: (points, name) => `עוד ${points} נקודות ל${name}`,
+    opened: (name) => `חדש בארון: ${name}!`,
+    label: (name, left, on) => `${name}: נשארו ${left}${on ? '. הזריקה הבאה' : ''}`,
+    first: (name) => `${name} מהארון! לגעת בכפתור ואז לזרוק`,
+  },
   sound: (on) => `צליל: ${on ? 'פועל' : 'כבוי'}`,
   stats: (on) => `נתונים אנונימיים: ${on ? 'פועל' : 'כבוי'}`,
   meters: (n) => `${n} מ׳`,
@@ -101,10 +111,10 @@ export const EN = {
   climbed: (n) => `Up to floor ${n}!`,
   inside: { police: 'Cop on the stairs!', suit: 'Suit on the stairs!' },
   fooled: { police: 'The cop lost you!', suit: 'The suit lost you!' },
-  escape: { up: 'Ladder up', down: 'Rope down' },
+  escape: { up: 'Ladder up', down: 'Rope down', heli: 'Helicopter across' },
   price: (cost, missing) => (missing ? `${missing} points short` : `${cost} points`),
   alarm: (who, ways, cost) => {
-    const keys = [ways.up && 'W ladder up', ways.down && 'S rope down'].filter(Boolean).join(', ');
+    const keys = [ways.up && 'W ladder up', ways.down && 'S rope down', ways.heli && 'H helicopter'].filter(Boolean).join(', ');
     return `${EN.inside[who]} ${ways.missing ? EN.price(cost, ways.missing) : `${keys}, ${cost} points`}`;
   },
   install: {
@@ -127,6 +137,9 @@ export const EN = {
   gift: 'Delivery! Unlimited eggs',
   freeEggs: 'Unlimited eggs',
   police: 'The police are coming!',
+  gust: (right) => `Strong winds! Eggs drift ${right ? 'right' : 'left'}`,
+  calm: 'The wind has dropped',
+  ice: { ready: (n) => `${n} hits in a row! An ice egg in your hand`, freeze: 'The street froze! 5 seconds to throw', thaw: 'The ice melted', streak: (n, need) => `${n} of ${need} hits in a row for an ice egg`, held: 'An ice egg in your hand: the next throw freezes the street' },
   caught: { police: 'The police got you', suit: 'The suit got you' },
   record: 'New record!',
   best: (n) => `Your record: ${n}`,
@@ -179,6 +192,13 @@ export const EN = {
   },
   easy: (on) => `Accessible mode: ${on ? 'on' : 'off'}`,
   side: (right) => `Side: ${right ? 'right' : 'left'}`,
+  ammo: {
+    name: { tomato: 'Tomato', balloon: 'Water balloon', sticky: 'Sticky egg' },
+    next: (points, name) => `${points} more points for: ${name}`,
+    opened: (name) => `New in the cupboard: ${name}!`,
+    label: (name, left, on) => `${name}: ${left} left${on ? '. Next throw' : ''}`,
+    first: (name) => `${name} from the cupboard! Tap the button, then throw`,
+  },
   sound: (on) => `Sound: ${on ? 'on' : 'off'}`,
   stats: (on) => `Anonymous data: ${on ? 'on' : 'off'}`,
   meters: (n) => `${n} m`,

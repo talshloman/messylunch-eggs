@@ -1,6 +1,6 @@
 import './compat.js';
-import { APP, RULES, WORLDS } from './config.js';
-import { createGame, step, throwEgg, startReload, aimAtPoint, intruder, escapes, escape } from './engine.js';
+import { APP, RULES, WORLDS, SPECIALS } from './config.js';
+import { createGame, step, throwEgg, startReload, aimAtPoint, intruder, escapes, escape, arm } from './engine.js';
 import { createRenderer } from './render.js';
 import { createInput } from './input.js';
 import { createAnalytics } from './analytics.js';
@@ -66,7 +66,7 @@ const stats = createAnalytics({
 
 const input = createInput(canvas, {
   active: () => screen === 'play',
-  flip: () => side.right,
+  flip: () => side.right !== !!game.across, // the building across the street is on the other side of the screen
   onThrow: (aim) => throwEgg(game, aim.angle, aim.power),
   // Accessible mode: a tap on a spot throws there, no dragging needed.
   onTap(x, y) {
@@ -82,7 +82,9 @@ const input = createInput(canvas, {
     }
     if (code === 'KeyW') run('up');
     if (code === 'KeyS') run('down');
+    if (code === 'KeyH') run('heli');
     if (code === 'KeyR' && screen === 'play') startReload(game);
+    if (code === 'KeyE' && screen === 'play') arm(game);
     if (code === 'KeyM') toggle('sound');
   },
 });
@@ -108,8 +110,18 @@ function load() {
     last: points(d.last), // the last day played, as a day number
     month: points(d.month), // 202612
     days: points(d.days), // days played in that month: only ever grows
+    // Points of every round put together: they open the cupboard. Whoever played before it existed starts with their records.
+    total: d.total === undefined ? points(d.best) + points(d.bestEasy) + points(d.bestMarket) + points(d.bestMarketEasy) : points(d.total),
+    ammoUsed: d.ammoUsed === true, // the cupboard has been used once: no more explaining it
   };
 }
+const opened = () => SPECIALS.order.filter((k) => saved.total >= SPECIALS[k].opens);
+// What this round brings from the cupboard: each open thing in turn, the newest first. Never on the daily street or in a challenge.
+function cupboard() {
+  const open = opened().reverse();
+  return duel || isDaily() || !open.length ? [] : Array.from({ length: SPECIALS.perRound }, (_, i) => open[i % open.length]);
+}
+const nextAmmo = () => SPECIALS.order.find((k) => saved.total < SPECIALS[k].opens);
 const usualKey = () => `best${world() === 'market' ? 'Market' : ''}${saved.easy ? 'Easy' : ''}`;
 const best = () => (isDaily() ? state().best : saved[usualKey()]);
 function save() {
@@ -189,7 +201,8 @@ function newRound() {
       save();
     }
   }
-  game = round ? createGame(round.seed, round.world, round.twist) : createGame(duel ? duel.seed : newSeed(), world());
+  game = round ? createGame(round.seed, round.world, round.twist, [], true) : createGame(duel ? duel.seed : newSeed(), world(), null, cupboard(), true);
+  if (saved.easy) game.ice.need = RULES.ice.easy; // tapping a spot aims better than a drag
   renderer.reset();
   pending = 0;
   freeze = 0;
@@ -202,6 +215,7 @@ function newRound() {
   closeSaid = false;
   met = new Set();
   show('play');
+  if (game.special && !saved.ammoUsed) toast(T.ammo.first(T.ammo.name[game.special]));
   stats.event('egg_round_start', { world: world(), easy: saved.easy, duel: !!duel, daily: round ? round.twist.name : 'none' });
 }
 // Back to the usual game, on a new street each time.
@@ -214,6 +228,15 @@ function usualGame() {
   game = stroll();
   renderer.reset();
   $('btn-play').focus({ preventScroll: true });
+}
+// Back to the first screen: the round in play is left as it is, like a new round would.
+function home() {
+  input.cancel();
+  round = null;
+  show('start');
+  settings();
+  game = stroll();
+  renderer.reset();
 }
 function pause() {
   input.cancel();
@@ -230,6 +253,11 @@ function finish() {
   input.cancel();
   const s = game.stats;
   const record = keepBest();
+  const before = opened().length;
+  if (s.specials) saved.ammoUsed = true;
+  saved.total = Math.min(Number.MAX_SAFE_INTEGER, saved.total + Math.max(0, game.score));
+  save();
+  const fresh = opened().length > before ? opened().at(-1) : null; // just opened by this round
   if (round && record && saved.daily?.day === round.day) {
     Object.assign(saved.daily, { who: game.over.who, nth: saved.daily.tries });
     save();
@@ -242,10 +270,21 @@ function finish() {
   $('over-accuracy').textContent = `${accuracy}%`;
   $('over-far').textContent = T.meters(Math.round(s.farthest / 20));
   $('over-calls').textContent = s.callsStopped;
+  // The cupboard: what just opened, else how far the next thing is. Not after a daily street or a challenge: those say enough.
+  const coming = nextAmmo();
+  const news = fresh ? T.ammo.opened(T.ammo.name[fresh]) : !round && !duel && coming ? T.ammo.next(SPECIALS[coming].opens - saved.total, T.ammo.name[coming]) : '';
+  $('over-ammo').textContent = news;
+  $('over-ammo').hidden = !news;
+  $('over-ammo').classList.toggle('fresh', !!fresh);
+  if (fresh) {
+    renderer.celebrate();
+    audio.play('record');
+  }
   $('btn-share').textContent = T.share;
   $('btn-share').hidden = !(round ? state().best : game.score) || !canShare();
   $('btn-again').textContent = !round ? T.again : triesLeft() ? T.daily.again(state().tries + 1, TRIES) : T.daily.usual;
   $('over').querySelector('[data-solo]').hidden = !(duel || (round && triesLeft()));
+  $('over').querySelector('[data-home]').hidden = !$('over').querySelector('[data-solo]').hidden; // one way out is enough on a short screen
   $('btn-daily').hidden = !offerDaily || !!duel || !!round || !triesLeft();
   show('over');
   stats.event('egg_round_end', {
@@ -260,11 +299,16 @@ function finish() {
     record,
     tricks: s.tricks,
     escapes: s.escapes,
+    helis: s.helis,
+    ices: s.ices,
+    bestStreak: s.bestStreak,
     world: world(),
     easy: saved.easy,
     duel: result ? result.kind : 'none',
     daily: round ? round.twist.name : 'none',
     attempt: round ? state().tries : 0,
+    ammo: game.special ?? 'none',
+    specials: s.specials,
   });
 }
 function dailyEnd(record) {
@@ -330,6 +374,20 @@ function handle(e) {
   if (e.type === 'escape' || e.type === 'over') $('say').textContent = '';
   if (e.type === 'fooled') toast(T.fooled[e.who]);
   if (e.type === 'police') toast(T.police);
+  if (e.type === 'gust') { // which way on the screen: the street may be drawn turned around
+    toast(T.gust(e.wind > 0 !== (side.right !== game.across)));
+    $('say').textContent = $('toast').textContent;
+  }
+  if (e.type === 'calm') toast(T.calm);
+  if (e.type === 'ice') {
+    toast(T.ice.ready(game.ice.need));
+    $('say').textContent = T.ice.held;
+  }
+  if (e.type === 'freeze') {
+    toast(T.ice.freeze);
+    $('say').textContent = T.ice.freeze;
+  }
+  if (e.type === 'thaw') toast(T.ice.thaw);
   if (e.type === 'flight') {
     audio.play(e.kind);
     if (e.kind === 'drone' || !met.has(e.kind)) toast(T.flight[e.kind]); // danger is announced every time
@@ -347,6 +405,8 @@ function put(id, text) {
   if (el.textContent !== String(text)) el.textContent = text;
 }
 function hud() {
+  // Score, carton and buttons stay on the side away from our building, also across the street.
+  document.documentElement.classList.toggle('flip', side.right !== !!game.across);
   put('score', game.score);
   put('floor', T.floor(game.rules.floor + 1, game.level));
   // The race to the friend's score or to the record, once there is one to beat.
@@ -364,6 +424,27 @@ function hud() {
   if (box.getAttribute('aria-label') !== label) box.setAttribute('aria-label', label);
   [...box.children].forEach((el, i) => el.classList.toggle('used', i >= game.eggsLeft));
   box.classList.toggle('loading', game.reload > 0);
+  // The run of direct hits toward an ice egg: one pip per hit, all blue when it is in the hand.
+  const run = $('streak');
+  run.hidden = !game.ice.on;
+  if (game.ice.on) {
+    const lit = game.ice.ready ? game.ice.need : game.ice.streak;
+    if (run.children.length !== game.ice.need) run.replaceChildren(...Array.from({ length: game.ice.need }, () => document.createElement('i')));
+    [...run.children].forEach((el, i) => el.classList.toggle('on', i < lit));
+    run.classList.toggle('ready', game.ice.ready);
+    const say = game.ice.ready ? T.ice.held : T.ice.streak(game.ice.streak, game.ice.need);
+    if (run.getAttribute('aria-label') !== say) run.setAttribute('aria-label', say);
+  }
+  const special = $('btn-special');
+  special.hidden = !game.special;
+  if (game.special) {
+    special.dataset.kind = game.special;
+    special.classList.toggle('on', game.armed);
+    special.disabled = game.specialsLeft <= 0;
+    put('special-left', game.specialsLeft);
+    const say = T.ammo.label(T.ammo.name[game.special], game.specialsLeft, game.armed);
+    if (special.getAttribute('aria-label') !== say) special.setAttribute('aria-label', say);
+  }
 }
 
 // The way out, shown only while somebody is on the stairs to our floor.
@@ -375,17 +456,18 @@ function run(way) {
 function escapePanel() {
   const who = screen === 'play' ? intruder(game) : null;
   const ways = escapes(game);
-  const open = !!who && (ways.up || ways.down);
+  const open = !!who && (ways.up || ways.down || ways.heli);
   if (!open && $('escape').contains(document.activeElement)) canvas.focus({ preventScroll: true });
   $('escape').hidden = !open;
   if (!open) return;
   put('escape-title', T.inside[who.type]);
   $('escape-bar').style.transform = `scaleX(${Math.max(0, who.timer / RULES.stairs[who.goal])})`;
-  for (const way of ['up', 'down']) {
+  for (const way of ['up', 'down', 'heli']) {
     const b = $(`btn-${way}`);
     b.hidden = !ways[way];
-    b.disabled = ways.missing > 0;
-    const price = T.price(game.escapeCost, ways.missing);
+    const missing = way === 'heli' ? ways.heliMissing : ways.missing;
+    b.disabled = missing > 0;
+    const price = T.price(game.escapeCost + (way === 'heli' ? RULES.heliExtra : 0), missing);
     if (b.dataset.price === price) continue;
     b.dataset.price = price;
     const small = document.createElement('small');
@@ -466,12 +548,19 @@ $('btn-daily').addEventListener('click', () => {
   newRound();
 });
 for (const b of document.querySelectorAll('[data-solo]')) b.addEventListener('click', usualGame);
+for (const b of document.querySelectorAll('[data-home]')) b.addEventListener('click', home);
+$('btn-special').addEventListener('click', () => {
+  if (screen === 'play') arm(game);
+  canvas.focus({ preventScroll: true });
+});
+
 addEventListener('hashchange', () => location.reload()); // another challenge opened in this tab
 for (const a of document.querySelectorAll('a[hreflang]')) a.addEventListener('click', () => (a.hash = location.hash)); // a friend's link keeps working in the other language
 $('btn-resume').addEventListener('click', resume);
 $('btn-pause').addEventListener('click', pause);
 $('btn-up').addEventListener('click', () => run('up'));
 $('btn-down').addEventListener('click', () => run('down'));
+$('btn-heli').addEventListener('click', () => run('heli'));
 $('carton').addEventListener('click', () => {
   if (screen !== 'play') return;
   startReload(game);
@@ -532,4 +621,11 @@ if (['localhost', '127.0.0.1'].includes(location.hostname)) {
       return game;
     },
   };
+  // Trying the cupboard on this computer without playing for it first.
+  if (location.hash === '#open-cupboard') {
+    saved.total = Math.max(saved.total, SPECIALS.sticky.opens);
+    save();
+    history.replaceState(null, '', location.pathname);
+    settings();
+  }
 }
