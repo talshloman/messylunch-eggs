@@ -24,6 +24,7 @@ export const WORLD = Object.freeze({
   handX: 250, // where eggs leave the hand
   handY: [195, 345, 495], // per floor
   viewW: [1150, 1400, 1700], // a higher floor shows more street
+  across: 1700, // the front of the building across the street, seen from the top floor: the street is its mirror
   gravity: 900,
   minThrow: 180,
   maxThrow: 1200,
@@ -63,6 +64,20 @@ export const RULES = Object.freeze({
   freeEggs: 6, // seconds of eggs without a limit, from the delivery plane
   spilled: 7, // eggs that fall from it over the street, and hit whoever is below
   escapeStep: 50, // and this much more each time, so running never replaces aiming
+  heliExtra: 50, // the helicopter costs a little more than a rope: everybody on the way to us is left behind
+  heliTime: 2.6,
+  gust: { from: 2, every: [25, 45], lasts: [7, 10], wind: [90, 160], ramp: 0.6 }, // strong winds now and then, from this level on
+  // seconds of flight; the street turns around half way
+});
+
+// The ammunition cupboard: points from every round put together open better things to throw.
+// A few of them in each usual round; none on the daily street or in a friend's challenge.
+export const SPECIALS = Object.freeze({
+  perRound: 3,
+  order: ['tomato', 'balloon', 'sticky'],
+  tomato: { opens: 1500 }, // goes through an umbrella, and counts twice against an officer
+  balloon: { opens: 5000, splash: 85 }, // bursts: everybody this close to where it lands is hit
+  sticky: { opens: 12000, glue: 3.5, patch: 7, patchW: 70 }, // sticks whoever it hits; on the pavement, whoever walks in
 });
 
 export const PEOPLE = Object.freeze({

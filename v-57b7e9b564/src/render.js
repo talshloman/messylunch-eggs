@@ -1,18 +1,22 @@
 // Puts a frame together: camera, places, people, eggs and effects.
 // Draws the game state on a canvas. Never changes the game.
 import { WORLD, RULES, PEOPLE } from './config.js';
-import { hand, viewWidth, throwSpeed, isThreat } from './engine.js';
+import { hand, viewWidth, throwSpeed, isThreat, windOf } from './engine.js';
 import { INK, YOLK, WHITE, clamp, easeOut, spring, createPen, createSprites } from './pen.js';
 import { createScenery } from './scenery.js';
 import { createCast } from './cast.js';
 import { createFlyers } from './flyers.js';
 import { createWeather } from './weather.js';
+import { airY } from './air.js';
+import { createPigeons } from './pigeons.js';
+import { createHeli } from './heli.js';
 import { T as words } from './strings.js'; // T is the drawing clock here
 
 const HEAD = 84; // room above the hand for the thrower's head
 const GROUND = 74; // world units of pavement and road below y=0
 
-export function createRenderer(canvas) {
+// flip(): draw the building on the right. The game's own coordinates never change.
+export function createRenderer(canvas, flip = () => false) {
   const c = canvas.getContext('2d');
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const pen = createPen(c);
@@ -21,8 +25,16 @@ export function createRenderer(canvas) {
   const cast = createCast(c, pen, calm, sprites);
   const flyers = createFlyers(c, pen, calm);
   const weather = createWeather(c, pen);
+  const pigeons = createPigeons(c, pen, calm);
+  const heli = createHeli(c, pen, calm);
+  let across = false; // seen from the building across the street: the picture turns around
+  const mirrored = () => flip() !== across;
   const camera = spring(38, 12.3); // critically damped: glides, never overshoots
   const lift = spring(38, 12.3);
+  const room = spring(38, 12.3); // room above the hand: the camera pulls back to show the helicopter
+  const look = spring(10, 6.3); // the eye follows a far egg a little: far layers lag behind
+  let punch = 0; // a short push of the camera into a hit
+  let punchAt = { x: 0, y: 0 };
   let w = 0;
   let h = 0;
   let dpr = 1;
@@ -31,6 +43,7 @@ export function createRenderer(canvas) {
   let T = 0; // drawing clock, stops while paused
   let fx = []; // drops, shells, texts, rings, lost umbrellas
   let puddles = [];
+  const SPLAT = { egg: [YOLK, WHITE], tomato: ['#e8483f', '#ff8a6e'], balloon: ['#5bb5e0', '#d9f2fb'], sticky: ['#8fd16a', '#d8f5b8'] };
   let shake = 0;
 
   function resize() {
@@ -44,45 +57,62 @@ export function createRenderer(canvas) {
 
   // Screen pixels to street coordinates.
   function toWorld(px, py) {
-    return { x: px / s, y: (h - GROUND * s - py) / s };
+    return { x: (mirrored() ? w - px : px) / s, y: (h - GROUND * s - py) / s };
   }
 
-  const toScreen = (x, y) => ({ x: x * s, y: h - (GROUND + y) * s });
+  const toScreen = (x, y) => ({ x: mirrored() ? w - x * s : x * s, y: h - (GROUND + y) * s });
 
   function reset() {
     fx = [];
     puddles = [];
     shake = 0;
+    punch = 0;
+    Object.assign(look, { x: 0, v: 0 });
     Object.assign(camera, { x: WORLD.viewW[0], v: 0 });
     Object.assign(lift, { x: WORLD.handY[0], v: 0 });
+    Object.assign(room, { x: HEAD, v: 0 });
     cast.reset();
     flyers.reset();
+    pigeons.reset();
+    across = false;
   }
   reset();
 
   // Visual effects for engine events.
   function onEvent(e, g) {
+    if (e.type === 'cross') {
+      across = e.across;
+      for (const p of puddles) p.x = WORLD.across - p.x;
+      fx = fx.filter((f) => f.kind === 'text');
+      cast.mirror();
+      pigeons.reset();
+    }
+    if (['miss', 'hit', 'awning', 'splash', 'pop'].includes(e.type) && e.x != null) pigeons.scare(e.x);
     if (e.type === 'escape') text(330, hand(g).y + 60, `-${e.cost}`, '#ff8a8a', 32);
     if (e.type === 'throw') cast.onThrow();
     if (e.type === 'miss') {
-      puddles.push({ x: e.x, age: 0 });
-      burst(e.x, 6, 6, 0.7);
+      puddles.push({ x: e.x, age: 0, kind: e.kind ?? 'egg' });
+      burst(e.x, 6, 6, 0.7, e.kind);
       if (puddles.length > 14) puddles.shift();
     }
     if (e.type === 'awning') {
       scenery.dent(e.x, e.splat ? 260 : 420);
-      if (e.splat) burst(e.x, e.y, 7);
+      if (e.splat) burst(e.x, e.y, 7, 1, e.kind);
       else ring(e.x, e.y);
     }
     if (e.type === 'hit') {
       const p = g?.people.find((q) => q.id === e.id);
       if (p) cast.onHit(p, e.from);
-      burst(e.x, e.y);
+      burst(e.x, e.y, 13, 1, e.kind);
       ring(e.x, e.y);
       text(e.x, e.y + 44, `+${e.points}`, YOLK, e.trick ? 40 : 30); // bonuses are already inside
       if (e.trick) text(e.x, e.y + 92, words.trickHit, '#ff9ad5', 27);
       else if (e.stopped) text(e.x, e.y + 88, `+${RULES.callStopBonus} ☎`, '#7ee0a1', 27);
-      if (!calm.matches) shake = e.last ? 9 : 4.5;
+      if (!calm.matches) {
+        shake = e.last ? 9 : 4.5;
+        punch = e.last ? 0.05 : 0.03;
+        punchAt = { x: e.x, y: e.y };
+      }
     }
     flyers.onEvent(e);
     if (e.type === 'pop') {
@@ -91,18 +121,24 @@ export function createRenderer(canvas) {
       text(e.x, Math.min(e.y, hand(g).y - 15) + 30, `+${e.points}`, YOLK, 32);
       if (!calm.matches) shake = e.kind === 'bird' ? 3 : 8;
     }
+    if (e.type === 'splash') {
+      burst(e.x, e.y + 20, 22, 1.5, 'balloon');
+      fx.push({ kind: 'wave', x: e.x, y: Math.max(8, e.y), vx: 0, vy: 0, t: 0, life: 0.45 });
+      if (!calm.matches) shake = Math.max(shake, 6);
+    }
     if (e.type === 'gift') text(WORLD.handX + 90, hand(g).y + 20, words.freeShout, '#7ee0a1', 34);
     if (e.type === 'block') {
       burst(e.x, e.y, 5);
       fx.push({ kind: 'umbrella', x: e.x, y: e.y, vx: 130, vy: 300, spin: 6, rot: 0, t: 0, life: 1.2 });
     }
   }
-  function burst(x, y, n = 13, power = 1) {
+  function burst(x, y, n = 13, power = 1, kind = 'egg') {
+    const [main, light] = SPLAT[kind] ?? SPLAT.egg;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
       const s = (80 + Math.random() * 230) * power;
       fx.push({
-        kind: i % 4 === 0 ? 'shell' : i % 2 ? 'yolk' : 'white',
+        kind: kind === 'egg' && i % 4 === 0 ? 'shell' : 'drop', color: kind === 'egg' && i % 4 === 0 ? WHITE : i % 2 ? main : light,
         x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s + 110 * power,
         size: 2.5 + Math.random() * 4, rot: a, spin: Math.random() * 16 - 8, t: 0, life: 0.55 + Math.random() * 0.4,
       });
@@ -116,7 +152,7 @@ export function createRenderer(canvas) {
     if (calm.matches) return;
     for (let i = 0; i < 90; i++) {
       fx.push({
-        kind: ['yolk', 'shell', 'white'][i % 3], x: 260 + Math.random() * (view - 260), y: 360 + Math.random() * 300,
+        kind: i % 3 === 1 ? 'shell' : 'drop', color: i % 3 ? WHITE : YOLK, x: 260 + Math.random() * (view - 260), y: 360 + Math.random() * 300,
         vx: Math.random() * 160 - 80, vy: Math.random() * 300, size: 4 + Math.random() * 4, rot: Math.random() * 6, spin: Math.random() * 12 - 6, t: 0, life: 2,
       });
     }
@@ -134,21 +170,40 @@ export function createRenderer(canvas) {
       camera.step(dt, viewWidth(g));
       lift.step(dt, hand(g).y);
     }
+    const lifted = g.climb > 0 && g.move?.kind === 'heli';
+    if (calm.matches) room.x = lifted ? HEAD + 280 : HEAD;
+    else room.step(dt, lifted ? HEAD + 280 : HEAD);
     view = camera.x;
     shake = Math.max(0, shake - dt * 26);
+    punch = Math.max(0, punch - dt * 0.25);
+    const far = g.eggs.find((e) => !e.gift);
+    if (calm.matches) look.x = 0;
+    else look.step(dt, far ? Math.max(0, far.x - view / 2) : 0);
     // As wide as the street, unless that pushes the balcony off the top.
-    s = Math.min(w / view, h / (lift.x + HEAD + GROUND));
+    s = Math.min(w / view, h / (lift.x + room.x + GROUND));
     const base = h - GROUND * s;
-    sprites.scale(s * dpr);
+    if (!lifted && Math.abs(room.x - HEAD) < 1) sprites.scale(s * dpr); // not while the camera pulls back: repainting every picture each step stutters
     const eye = g.eggs.find((e) => !e.gift) ?? null;
 
+    across = g.across;
     c.save();
+    if (mirrored()) mirror();
     scenery.sky(g.world, w, h, s, T);
     weather.sky(g.twist, w, h, s, T);
     c.translate(Math.sin(T * 71) * shake, base + Math.cos(T * 83) * shake * 0.7);
     c.scale(s, s); // from here: x right, y DOWN, pavement at 0
-    scenery.backdrop(g.world, view, T);
+    if (punch > 0) {
+      const k = 1 + punch;
+      c.translate(punchAt.x, -punchAt.y);
+      c.scale(k, k);
+      c.translate(-punchAt.x, punchAt.y);
+    }
+    scenery.backdrop(g.world, view, T, look.x);
     scenery.street(g.world);
+    scenery.trees(g.world, T, look.x, windOf(g));
+    pigeons.step(dt, view);
+    pigeons.draw(T, -12);
+    scenery.buildingShadow();
     if (g.world === 'market') scenery.stalls();
     scenery.distanceMarks(view);
     for (const p of puddles) {
@@ -156,6 +211,14 @@ export function createRenderer(canvas) {
       puddle(p);
     }
     puddles = puddles.filter((p) => p.age < 7);
+    glue(g);
+    if (g.heli) { // the building across the street: the same house, seen in a mirror
+      c.save();
+      c.translate(WORLD.across, 0);
+      c.scale(-1, 1);
+      scenery.building(-1, T);
+      c.restore();
+    }
     scenery.building(g.rules.floor, T);
     weather.shade(g.twist, view);
     const indoors = g.people.filter((p) => p.state === 'inside' || p.state === 'search');
@@ -167,21 +230,89 @@ export function createRenderer(canvas) {
     for (const p of order) if (p.state !== 'search' && !(p.state === 'inside' && p.x <= WORLD.stairsX)) cast.person(p, g, dt, T, eye);
     if (g.world === 'market') scenery.awnings(dt, T);
     if (w / s > view + 1) scenery.corner(view); // a wide, short screen: people come from behind it
+    shadows(g);
     flyers.draw(g.air, T, dt);
     if (aim) preview(g, aim);
     for (const e of g.eggs) flying(e);
+    const flight = g.climb > 0 && g.move?.kind === 'heli' ? 1 - g.climb / g.move.time : -1;
+    if (flight >= 0) {
+      const at = heli.draw(flight, WORLD.handX - 68, hand(g).y + 60, T);
+      if (at) cast.hanging(at[0], at[1], T);
+    }
     for (const p of order) if (!indoors.includes(p)) bubble(p, g);
     effects(dt);
     warning(g);
     c.restore();
     c.save();
-    weather.front(g.twist, w, h, s, T);
+    if (mirrored()) mirror();
+    const wind = windOf(g); // the day's wind or a gust: the same streaks
+    weather.front(wind ? { ...(g.twist ?? {}), wind } : g.twist, w, h, s, T);
     c.restore();
+    daylight(g);
+    if (flight >= 0) heli.cloud(flight, w, h);
+  }
+
+  // Whatever is in the air has a shadow on the pavement: the higher, the smaller and fainter.
+  // It also shows where an egg will come down.
+  function shadows(g) {
+    const one = (x, y, r) => {
+      const k = clamp(1 - y / 700);
+      c.globalAlpha = 0.22 * k;
+      c.fillStyle = INK;
+      pen.ellipse(x - y * 0.1, 13, r * (0.45 + 0.55 * k), 3.2 * (0.5 + 0.5 * k));
+    };
+    for (const e of g.eggs) one(e.x, e.y, e.kind === 'balloon' ? 14 : 11);
+    for (const a of g.air) one(a.x, Math.max(0, airY(a)), 26);
+    c.globalAlpha = 1;
+  }
+
+  // The light of the hour on the player's own clock: rosy morning, golden evening, blue night.
+  // Read once a minute; drawn over the street, never over the buttons.
+  // Painted once per minute or new size, at a quarter of the pixels: it is only soft light.
+  let light = null;
+  let lightKey = '';
+  function daylight(g) {
+    if (g.twist?.name === 'night') return; // the night street has its own dark
+    const hour = new Date(Math.floor(Date.now() / 60000) * 60000).getHours();
+    const key = `${w}x${h}@${hour}`;
+    if (key !== lightKey) {
+      lightKey = key;
+      light ??= document.createElement('canvas');
+      const [lw, lh] = [Math.max(1, Math.ceil(w / 4)), Math.max(1, Math.ceil(h / 4))];
+      [light.width, light.height] = [lw, lh];
+      const k = light.getContext('2d');
+      const tint = hour >= 6 && hour < 9 ? 'rgba(255,170,150,.1)' : hour >= 16 && hour < 19 ? 'rgba(255,150,60,.13)' : hour >= 19 || hour < 6 ? 'rgba(30,40,110,.17)' : null;
+      if (tint) {
+        k.fillStyle = tint;
+        k.fillRect(0, 0, lw, lh);
+      }
+      // a soft frame of shade at the edges: the eye stays in the middle
+      const edge = k.createRadialGradient(lw / 2, lh * 0.55, Math.min(lw, lh) * 0.55, lw / 2, lh * 0.55, Math.max(lw, lh) * 0.8);
+      edge.addColorStop(0, 'rgba(43,37,64,0)');
+      edge.addColorStop(1, 'rgba(43,37,64,.13)');
+      k.fillStyle = edge;
+      k.fillRect(0, 0, lw, lh);
+    }
+    c.drawImage(light, 0, 0, w, h);
+  }
+
+  function mirror() {
+    c.translate(w, 0);
+    c.scale(-1, 1);
   }
 
   function puddle(p) {
     const grow = calm.matches ? 1 : 0.5 + easeOut(p.age / 0.22) * 0.5;
     c.globalAlpha = clamp(7 - p.age);
+    if (p.kind !== 'egg') {
+      const [main, light] = SPLAT[p.kind] ?? SPLAT.egg;
+      c.fillStyle = light;
+      pen.ellipse(p.x, 12, (p.kind === 'balloon' ? 48 : 24) * grow, 6 * grow);
+      c.fillStyle = main;
+      pen.ellipse(p.x + 3, 11, (p.kind === 'balloon' ? 30 : 13) * grow, 4 * grow);
+      c.globalAlpha = 1;
+      return;
+    }
     c.fillStyle = WHITE;
     pen.ellipse(p.x, 12, 26 * grow, 6.5 * grow);
     pen.ellipse(p.x - 17 * grow, 15, 9 * grow, 3.4 * grow);
@@ -206,7 +337,48 @@ export function createRenderer(canvas) {
       c.globalAlpha = 1;
     }
     const wobble = calm.matches ? 0 : Math.sin(e.age * 30) * 0.07 * Math.exp(-e.age * 5);
-    pen.egg(e.x, -e.y, Math.atan2(-e.vy, e.vx), 1 + Math.min(0.28, speed / 4200) + wobble);
+    const kind = e.kind ?? 'egg';
+    if (kind === 'egg') return pen.egg(e.x, -e.y, Math.atan2(-e.vy, e.vx), 1 + Math.min(0.28, speed / 4200) + wobble);
+    c.save();
+    c.translate(e.x, -e.y);
+    if (kind === 'tomato') {
+      c.rotate(e.age * 9);
+      pen.shape('#e8483f', () => c.arc(0, 0, 11, 0, 7), 2.3);
+      c.fillStyle = 'rgba(255,255,255,.35)';
+      pen.ellipse(-4, -4, 3.5, 2.2);
+      pen.shape('#4f9a3c', () => { c.moveTo(-6, -9); c.lineTo(0, -5); c.lineTo(6, -9); c.lineTo(0, -13); c.closePath(); }, 1.6);
+    } else if (kind === 'balloon') {
+      const wob = calm.matches ? 0 : Math.sin(e.age * 22) * 0.12;
+      c.rotate(Math.atan2(-e.vy, e.vx) + Math.PI / 2);
+      c.scale(1 + wob, 1 - wob);
+      pen.shape('#5bb5e0', () => { c.moveTo(0, 14); c.bezierCurveTo(14, 6, 13, -14, 0, -14); c.bezierCurveTo(-13, -14, -14, 6, 0, 14); }, 2.3);
+      c.fillStyle = 'rgba(255,255,255,.55)';
+      pen.ellipse(-4, -6, 3, 4.5);
+    } else {
+      c.rotate(Math.atan2(-e.vy, e.vx));
+      c.scale(1 + Math.min(0.28, speed / 4200) + wobble, 1);
+      pen.shape('#8fd16a', () => c.ellipse(0, 0, 10.5, 8, 0, 0, 7), 2.3);
+      c.fillStyle = '#6cb34a';
+      for (const [x, y] of [[-4, 6], [3, 7.5]]) pen.ellipse(x, y + (calm.matches ? 0 : Math.sin(e.age * 8 + x) * 1.5), 2, 3.5);
+    }
+    c.restore();
+  }
+  // Sticky patches on the pavement, and green feet where someone is stuck.
+  function glue(g) {
+    for (const q of g.glue) {
+      c.globalAlpha = clamp(q.t * 2) * 0.95;
+      c.fillStyle = '#8fd16a';
+      pen.ellipse(q.x, 13, 34, 7);
+      c.fillStyle = '#b8e895';
+      pen.ellipse(q.x - 8, 12, 12, 3);
+    }
+    c.globalAlpha = 1;
+    for (const p of g.people) {
+      if (!(p.stuck > 0)) continue;
+      c.fillStyle = '#8fd16a';
+      pen.ellipse(p.x, 10, 24, 6);
+      pen.shape('#8fd16a', () => { c.ellipse(p.x - 9, 0, 6, 10, 0, 0, 7); c.ellipse(p.x + 8, 2, 5, 8, 0, 0, 7); }, 1.6);
+    }
   }
 
   function preview(g, aim) {
@@ -217,7 +389,7 @@ export function createRenderer(canvas) {
       const y = from.y + Math.sin(aim.angle) * v * t - (WORLD.gravity * t * t) / 2;
       if (y < 0) break; // only the start of the arc: the rest is the player's skill
       c.globalAlpha = clamp((0.7 - t) * 5);
-      const x = from.x + Math.cos(aim.angle) * v * t + ((g.twist?.wind ?? 0) * t * t) / 2;
+      const x = from.x + Math.cos(aim.angle) * v * t + (windOf(g) * t * t) / 2;
       pen.shape('#fff', () => c.arc(x, -y, Math.max(2.6, 7 - t * 6), 0, 7), 1.8);
     }
     c.globalAlpha = 1;
@@ -284,6 +456,12 @@ export function createRenderer(canvas) {
         pen.label(f.str, f.x, -f.y - easeOut(f.t / f.life) * 46, f.size * pop, f.color);
         continue;
       }
+      if (f.kind === 'wave') {
+        const k = easeOut(f.t / f.life);
+        c.globalAlpha = 1 - k;
+        pen.line('#bfe9f7', 8 * (1 - k) + 2, () => c.ellipse(f.x, -f.y + 4, 20 + k * 85, 6 + k * 16, 0, 0, 7));
+        continue;
+      }
       if (f.kind === 'ring') {
         const k = easeOut(f.t / f.life);
         c.globalAlpha = 1 - k;
@@ -317,7 +495,7 @@ export function createRenderer(canvas) {
       } else {
         // drops are long while they fly fast
         c.rotate(Math.atan2(-f.vy, f.vx));
-        c.fillStyle = f.kind === 'yolk' ? YOLK : WHITE;
+        c.fillStyle = f.color ?? WHITE;
         pen.ellipse(0, 0, f.size * (1 + Math.min(0.9, Math.hypot(f.vx, f.vy) / 420)), f.size * 0.85);
       }
       c.restore();

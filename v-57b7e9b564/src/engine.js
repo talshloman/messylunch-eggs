@@ -1,5 +1,5 @@
 // Game rules only: no DOM, no drawing, no clock. Same seed + same inputs = same game.
-import { WORLD, WORLDS, RULES, PEOPLE, AIR, rulesFor } from './config.js';
+import { WORLD, WORLDS, RULES, PEOPLE, AIR, SPECIALS, rulesFor } from './config.js';
 import { airY, touchesAir, nextFlight, flightGap, makeFlight, follow, glide, tickDrone, popped, giveEggs, spill } from './air.js';
 
 export function random(seed) {
@@ -17,13 +17,17 @@ export function random(seed) {
 const passerBy = (g) => random(Math.imul(g.seed ^ g.passed++, 0x9e3779b1));
 
 // twist: what is special about a daily street, or null
-export function createGame(seed = 1, world = 'street', twist = null) {
+// cupboard: what this round brings from the cupboard, in order (['sticky', 'balloon', 'tomato']), or one kind three times
+// heli: a building across the street, reached by helicopter from the top floor (one player only)
+export function createGame(seed = 1, world = 'street', twist = null, cupboard = [], heli = false) {
+  const kinds = (typeof cupboard === 'string' ? Array(SPECIALS.perRound).fill(cupboard) : cupboard ?? []).filter((k) => SPECIALS.order.includes(k));
   const g = {
     world: WORLDS[world] ? world : 'street',
     seed: seed >>> 0,
     passed: 0, // passers-by so far
     airRand: random(seed ^ 0x5bd1e995), // flights: also the same for both sides of a duel
     rand: random(seed), // whatever depends on the player: calls, officers
+    gustRand: random(seed ^ 0x2c1b3c6d), // strong winds: the same for both sides of a duel
     time: 0,
     level: 1,
     twist,
@@ -35,7 +39,12 @@ export function createGame(seed = 1, world = 'street', twist = null) {
     gap: 0,
     free: 0, // seconds left of eggs without a limit
     climb: 0, // seconds left on the way to another floor
-    move: null, // how: { kind: 'stairs' | 'rope' | 'ladder', from, time }
+    move: null, // how: { kind: 'stairs' | 'rope' | 'ladder' | 'heli', from, time }
+    heli: !!heli, // there is a building across, and a helicopter once a round
+    heliReady: !!heli,
+    across: false, // we are in the building across: the street is seen from the other side
+    gusts: !!heli && !twist, // strong winds now and then; the daily street has its own weather
+    gust: { max: 0, t: 0, length: 0, in: 0 }, // the wind blowing now: max, seconds into it, how long
     escapeCost: RULES.escapeCost,
     spawnIn: 0.4,
     patrolIn: 0,
@@ -46,10 +55,15 @@ export function createGame(seed = 1, world = 'street', twist = null) {
     airIn: 0, // seconds to the next one
     airFirst: null, // the newcomer of this level
     eggs: [],
+    cupboard: kinds, // still to come
+    special: kinds[0] ?? null, // the next one, or the last one once they are all gone
+    specialsLeft: kinds.length,
+    armed: false, // the next throw is the special one
+    glue: [], // sticky patches on the pavement: { x, t }
     events: [], // the caller drains this every frame
     over: null,
     nextId: 1,
-    stats: { thrown: 0, hits: 0, blocked: 0, calls: 0, callsStopped: 0, police: 0, tricks: 0, escapes: 0, drones: 0, planes: 0, farthest: 0 },
+    stats: { thrown: 0, hits: 0, blocked: 0, calls: 0, callsStopped: 0, police: 0, tricks: 0, escapes: 0, helis: 0, drones: 0, planes: 0, farthest: 0, specials: 0 },
   };
   for (const [x, dir] of [[620, -1], [880, 1]]) addPerson(g, 'walker', x, dir, passerBy(g));
   return g;
@@ -73,12 +87,15 @@ export function escapes(g) {
   return {
     up: open && g.rules.floor < WORLD.handY.length - 1,
     down: open && g.rules.floor > 0,
+    heli: open && g.heliReady && g.rules.floor === WORLD.handY.length - 1,
     missing: Math.max(0, g.escapeCost - g.score), // points still needed
+    heliMissing: Math.max(0, g.escapeCost + RULES.heliExtra - g.score),
   };
 }
 
 export function escape(g, way) {
   const can = escapes(g);
+  if (way === 'heli') return heli(g, can);
   if (!can[way] || can.missing) return false;
   const cost = g.escapeCost;
   g.score -= cost;
@@ -88,6 +105,44 @@ export function escape(g, way) {
   goTo(g, g.rules.floor + (way === 'up' ? 1 : -1), kind, way === 'up' ? RULES.ladderTime : RULES.ropeTime);
   emit(g, 'escape', { kind, cost });
   return true;
+}
+
+// To the building across. Whoever is on our stairs stays in the old building.
+function heli(g, can) {
+  if (!can.heli || can.heliMissing) return false;
+  const cost = g.escapeCost + RULES.heliExtra;
+  g.score -= cost;
+  g.escapeCost += RULES.escapeStep;
+  g.stats.escapes += 1;
+  g.stats.helis += 1;
+  g.heliReady = false;
+  for (const p of g.people) if (p.state === 'inside' || p.state === 'search') p.gone = true;
+  g.people = g.people.filter((p) => !p.gone);
+  goTo(g, g.rules.floor, 'heli', RULES.heliTime);
+  g.move.crossed = false;
+  emit(g, 'escape', { kind: 'heli', cost });
+  return true;
+}
+// Half way over the street: from now on we live across it. The street is its own mirror,
+// so everybody keeps their place on screen; those who were after us give up.
+function cross(g) {
+  g.move.crossed = true;
+  g.across = !g.across;
+  g.eggs = [];
+  g.air = [];
+  for (const p of g.people) {
+    p.x = WORLD.across - p.x;
+    p.dir = -p.dir;
+    if (isThreat(p)) {
+      p.state = p.type === 'police' ? 'leave' : 'walk';
+      p.timer = 0;
+      p.dir = 1; // back toward the old building
+    }
+  }
+  for (const patch of g.glue) patch.x = WORLD.across - patch.x;
+  g.gust.max = -g.gust.max; // the same wind, seen from the other side
+  if (g.twist?.wind) g.twist = { ...g.twist, wind: -g.twist.wind };
+  emit(g, 'cross', { across: g.across });
 }
 
 function goTo(g, floor, kind, time) {
@@ -106,7 +161,32 @@ export function angleTo(dx, dy, power) {
 
 export const awningsOf = (g) => (WORLDS[g.world] ?? WORLDS.street).awnings;
 
-const windOf = (g) => g.twist?.wind ?? 0;
+// The day's wind and a strong gust, which comes and goes softly.
+export function windOf(g) {
+  const { max, t, length } = g.gust ?? {};
+  const gust = max ? max * clamp(Math.min(t, length - t) / RULES.gust.ramp, 0, 1) : 0;
+  return (g.twist?.wind ?? 0) + gust;
+}
+function gusts(g, dt) {
+  if (!g.gusts || g.level < RULES.gust.from) return;
+  const G = RULES.gust;
+  const r = g.gustRand;
+  const between = (a, b) => a + (b - a) * r();
+  if (g.gust.max) {
+    g.gust.t += dt;
+    if (g.gust.t >= g.gust.length) {
+      g.gust = { max: 0, t: 0, length: 0, in: between(...G.every) };
+      emit(g, 'calm');
+    }
+    return;
+  }
+  if (!g.gust.in) g.gust.in = between(...G.every) * 0.5; // the first one comes sooner
+  g.gust.in -= dt;
+  if (g.gust.in > 0) return;
+  const max = between(...G.wind) * (r() < 0.5 ? -1 : 1);
+  g.gust = { max, t: 0, length: between(...G.lasts), in: 0 };
+  emit(g, 'gust', { wind: max });
+}
 // The same, leaning into the wind of the day. time: seconds until the egg gets there
 export function aimFor(g, dx, dy, power) {
   let angle = null;
@@ -178,15 +258,36 @@ export function addPerson(g, type, x, dir, rand = g.rand) {
 
 // angle in radians (0 = straight out, positive = up), power 0..1
 export function throwEgg(g, angle, power) {
-  if (g.over || g.climb > 0 || g.reload > 0 || g.gap > 0 || g.eggsLeft <= 0) return false;
+  const special = g.armed && g.specialsLeft > 0;
+  if (g.over || g.climb > 0 || g.gap > 0 || (!special && (g.reload > 0 || g.eggsLeft <= 0))) return false;
   const from = hand(g);
   const v = throwSpeed(power);
-  g.eggs.push({ x: from.x, y: from.y, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, age: 0 });
+  g.eggs.push({ x: from.x, y: from.y, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, age: 0, kind: special ? g.cupboard[0] : 'egg' });
+  if (special) {
+    // from the cupboard, not from the carton: it even flies while the carton refills
+    const kind = g.cupboard.shift();
+    g.specialsLeft = g.cupboard.length;
+    if (g.cupboard.length) g.special = g.cupboard[0];
+    g.armed = false;
+    g.stats.specials += 1;
+    g.gap = RULES.throwGap;
+    g.stats.thrown += 1;
+    emit(g, 'throw', { kind });
+    return true;
+  }
   if (g.free <= 0) g.eggsLeft -= 1;
   g.gap = RULES.throwGap;
   g.stats.thrown += 1;
   emit(g, 'throw');
   if (g.eggsLeft === 0) startReload(g);
+  return true;
+}
+
+// The next throw comes from the cupboard, or not after all.
+export function arm(g) {
+  if (g.over || g.specialsLeft <= 0) return false;
+  g.armed = !g.armed;
+  emit(g, 'arm', { on: g.armed });
   return true;
 }
 
@@ -212,10 +313,14 @@ export function step(g, dt) {
     }
   }
   if (g.climb > 0) g.climb = Math.max(0, g.climb - dt);
+  gusts(g, dt);
+  if (g.move?.kind === 'heli' && !g.move.crossed && g.climb <= g.move.time / 2) cross(g);
   spawn(g, dt);
   flights(g, dt);
   for (const e of g.eggs) moveEgg(g, e, dt);
   g.eggs = g.eggs.filter((e) => !e.gone);
+  for (const patch of g.glue) patch.t -= dt;
+  g.glue = g.glue.filter((patch) => patch.t > 0);
   for (const p of g.people) {
     movePerson(g, p, dt);
     if (g.over) return;
@@ -333,9 +438,10 @@ function moveEgg(g, e, dt) {
     e.vx += windOf(g) * h;
     const awning = above > e.y && awningsOf(g).find((a) => above > a.y && e.y <= a.y && e.x >= a.x0 && e.x <= a.x1);
     if (awning) {
-      emit(g, 'awning', { x: e.x, y: awning.y, splat: !!e.bounced });
-      if (e.bounced) {
+      emit(g, 'awning', { x: e.x, y: awning.y, splat: !!e.bounced || e.kind === 'balloon', kind: e.kind });
+      if (e.bounced || e.kind === 'balloon') {
         e.gone = true;
+        if (e.kind === 'balloon') burst(g, e, null, awning.y);
         witness(g, e.x, null);
         return;
       }
@@ -355,16 +461,31 @@ function moveEgg(g, e, dt) {
     const target = g.people.find((p) => canBeHit(p) && touches(e, p));
     if (target) {
       e.gone = true;
-      hit(g, target, e);
+      if (e.kind === 'balloon') burst(g, e, target, e.y);
+      else hit(g, target, e);
       return;
     }
     if (e.y <= 0) {
       e.gone = true;
-      emit(g, 'miss', { x: e.x, gift: !!e.gift });
+      if (e.kind === 'balloon') return burst(g, e, null, 0);
+      if (e.kind === 'sticky') {
+        g.glue.push({ x: e.x, t: SPECIALS.sticky.patch });
+        emit(g, 'glue', { x: e.x });
+      }
+      emit(g, 'miss', { x: e.x, gift: !!e.gift, kind: e.kind });
       if (!e.gift) witness(g, e.x, null); // nobody blames us for the plane's load
       return;
     }
   }
+}
+
+// A water balloon: whoever stands near where it bursts gets wet, the one it touched first.
+function burst(g, e, first, y) {
+  emit(g, 'splash', { x: e.x, y });
+  const near = g.people.filter((p) => p !== first && canBeHit(p) && Math.abs(p.x - e.x) <= SPECIALS.balloon.splash + PEOPLE[p.type].w / 2 && y <= PEOPLE[p.type].h + 40);
+  const wet = first ? [first, ...near] : near;
+  for (const p of wet) hit(g, p, { ...e, y: Math.min(y, PEOPLE[p.type].h * 0.7) || PEOPLE[p.type].h * 0.5 });
+  if (!wet.length) witness(g, e.x, null);
 }
 
 const canBeHit = (p) => !['flee', 'slip', 'inside', 'search'].includes(p.state);
@@ -392,16 +513,19 @@ function award(g, p, e, base) {
 
 function hit(g, p, e) {
   const def = PEOPLE[p.type];
-  const at = { x: p.x, y: e.y, who: p.type, id: p.id, from: Math.sign(e.vx) || 1, trick: !!e.bounced };
-  if (p.umbrella) {
+  const at = { x: p.x, y: e.y, who: p.type, id: p.id, from: Math.sign(e.vx) || 1, trick: !!e.bounced, kind: e.kind ?? 'egg' };
+  if (p.umbrella && e.kind !== 'tomato') { // a tomato goes straight through
     p.umbrella = false;
     if (!e.gift) g.stats.blocked += 1;
     emit(g, 'block', at);
     if (!e.gift) witness(g, p.x, null);
     return;
   }
-  p.hits += 1;
+  if (p.umbrella) p.umbrella = false;
+  p.hits += p.type === 'police' && e.kind === 'tomato' ? 2 : 1;
+  p.hits = Math.min(p.hits, def.hits ?? p.hits);
   p.splats += 1;
+  if (e.kind === 'sticky') stick(g, p);
   if (p.type === 'police') {
     const last = p.hits >= def.hits;
     const won = award(g, p, e, last ? def.lastPoints : def.points);
@@ -430,6 +554,11 @@ function hit(g, p, e) {
   }
   if (!e.gift) witness(g, p.x, p);
   checkLevel(g);
+}
+
+function stick(g, p) {
+  p.stuck = SPECIALS.sticky.glue;
+  emit(g, 'stuck', { id: p.id, x: p.x });
 }
 
 function stopCall(g, p) {
@@ -482,6 +611,16 @@ function movePerson(g, p, dt) {
     return;
   }
   if (p.state === 'inside' || p.state === 'search') return indoors(g, p, dt);
+  if (p.stuck > 0) {
+    p.stuck -= dt;
+    return;
+  }
+  const patch = p.state !== 'flee' && !p.glued && g.glue.find((q) => Math.abs(q.x - p.x) <= SPECIALS.sticky.patchW / 2);
+  if (patch) {
+    p.glued = true; // once per person: after that the shoes are dirty anyway
+    stick(g, p);
+    return;
+  }
   p.x += p.dir * p.speed * dt;
   p.walked += p.speed * dt;
   if (isThreat(p) && p.x <= WORLD.doorX) {

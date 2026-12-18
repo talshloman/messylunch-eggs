@@ -18,7 +18,7 @@ export function keepOffline(idle) {
     worker.postMessage('version', [port2]);
   };
   sw.addEventListener('controllerchange', () => compare(sw.controller));
-  sw.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+  sw.register(new URL('../../sw.js', import.meta.url), { updateViaCache: 'none' }).then((reg) => {
     compare(reg.active);
     // An installed game can stay open for days.
     document.addEventListener('visibilitychange', () => !document.hidden && reg.update().catch(() => {}));

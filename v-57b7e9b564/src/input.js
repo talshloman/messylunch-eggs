@@ -15,11 +15,12 @@ export function dragToAim(dx, dy, reach) {
   };
 }
 
-export function createInput(canvas, { onThrow, onTap, onKey, active }) {
+// flip(): the building is on the right, so pulling back is pulling right.
+export function createInput(canvas, { onThrow, onTap, onKey, active, flip = () => false }) {
   let drag = null;
   let keys = null; // keyboard aim, shown once an arrow key is used
   const reach = () => clamp(Math.min(canvas.clientWidth, canvas.clientHeight) * 0.42, 110, 260);
-  const aimOf = (e) => dragToAim(e.clientX - drag.x, e.clientY - drag.y, reach());
+  const aimOf = (e) => dragToAim((e.clientX - drag.x) * (flip() ? -1 : 1), e.clientY - drag.y, reach());
 
   canvas.addEventListener('pointerdown', (e) => {
     if (drag || !active() || e.button > 0) return;
@@ -49,8 +50,9 @@ export function createInput(canvas, { onThrow, onTap, onKey, active }) {
       keys ??= { angle: 0.2, power: 0.5 };
       if (e.code === 'ArrowUp') keys.angle = clamp(keys.angle + 0.05, MIN_ANGLE, MAX_ANGLE);
       if (e.code === 'ArrowDown') keys.angle = clamp(keys.angle - 0.05, MIN_ANGLE, MAX_ANGLE);
-      if (e.code === 'ArrowRight') keys.power = clamp(keys.power + 0.04, 0, 1);
-      if (e.code === 'ArrowLeft') keys.power = clamp(keys.power - 0.04, 0, 1);
+      const [more, less] = flip() ? ['ArrowLeft', 'ArrowRight'] : ['ArrowRight', 'ArrowLeft']; // farther is always away from the building
+      if (e.code === more) keys.power = clamp(keys.power + 0.04, 0, 1);
+      if (e.code === less) keys.power = clamp(keys.power - 0.04, 0, 1);
       if (e.code === 'Space' && !e.repeat) onThrow({ ...keys });
     } else if (!e.repeat) onKey(e.code);
   });

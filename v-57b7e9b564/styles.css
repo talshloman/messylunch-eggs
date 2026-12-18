@@ -29,6 +29,8 @@ button:focus-visible { outline: 4px solid var(--teal); outline-offset: 2px; }
   display: flex; justify-content: flex-end; align-items: flex-start; gap: 10px;
 }
 #hud button { pointer-events: auto; }
+/* Mirrored for whoever chose the building on the right. */
+.flip #hud { flex-direction: row-reverse; padding-left: max(14px, env(safe-area-inset-left)); padding-right: 14px; }
 .box {
   direction: var(--dir); min-width: 200px; background: var(--paper); border: 3px solid var(--ink); border-radius: 16px;
   padding: 6px 14px 9px; display: grid; grid-template-columns: auto auto; column-gap: 14px; align-items: baseline;
@@ -50,6 +52,20 @@ button:focus-visible { outline: 4px solid var(--teal); outline-offset: 2px; }
 #carton.free { background: var(--yolk); }
 #carton.loading { animation: wiggle .3s infinite alternate; }
 @keyframes wiggle { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
+/* The cupboard: a few special throws, ready to arm. */
+#btn-special { order: 1; position: relative; width: 58px; height: 58px; padding: 0; display: grid; place-items: center; background: #fff; transition: transform .16s cubic-bezier(.23, 1, .32, 1), background-color .16s ease; }
+#btn-special:active { transform: scale(.94); }
+#btn-special.on { background: var(--yolk); transform: translateY(-4px); box-shadow: 0 5px 0 var(--ink); }
+#btn-special:disabled { opacity: .45; }
+#btn-special b { position: absolute; bottom: -6px; inset-inline-end: -6px; min-width: 22px; height: 22px; border-radius: 11px; background: var(--ink); color: #fff; font-size: .8rem; line-height: 22px; }
+#btn-special i { width: 26px; height: 26px; border: 2px solid var(--ink); border-radius: 50%; background: #e8483f; box-shadow: inset -4px -4px 0 rgba(0,0,0,.14); }
+#btn-special[data-kind=tomato] i::before { content: ''; display: block; width: 12px; height: 6px; margin: -5px auto 0; border-radius: 6px 6px 2px 2px; background: #4f9a3c; }
+#btn-special[data-kind=balloon] i { background: #5bb5e0; border-radius: 50% 50% 50% 50% / 58% 58% 42% 42%; }
+#btn-special[data-kind=sticky] i { width: 22px; background: #8fd16a; border-radius: 50% 50% 48% 48% / 60% 60% 42% 42%; }
+@media (prefers-reduced-motion: reduce) { #btn-special, #btn-special.on { transition: none; transform: none; } }
+#over-ammo { margin: 0 0 6px; font-size: .9rem; }
+#over-ammo.fresh { display: inline-block; padding: 2px 12px; border-radius: 12px; background: var(--yolk); font-weight: 700; }
+#over-ammo[hidden] { display: none; }
 #btn-pause { order: 2; width: 52px; height: 52px; padding: 0; display: flex; justify-content: center; align-items: center; gap: 6px; }
 #btn-pause i { width: 6px; height: 20px; border-radius: 2px; background: var(--ink); }
 
@@ -60,6 +76,7 @@ button:focus-visible { outline: 4px solid var(--teal); outline-offset: 2px; }
   order: -1; margin-left: 21vw; margin-right: auto; width: 190px; flex: 0 1 auto; direction: var(--dir); display: grid; gap: 6px;
   background: var(--paper); border: 3px solid #d7263d; border-radius: 16px; padding: 8px 10px 10px; text-align: center;
 }
+.flip #escape { margin-left: auto; margin-right: 21vw; }
 #escape strong { font-weight: 700; line-height: 1.2; }
 #escape .bar { margin: 0; }
 #escape-bar { height: 100%; background: #d7263d; transform-origin: var(--from); }
@@ -140,9 +157,13 @@ fieldset input:focus-visible + span { outline: 4px solid var(--teal); outline-of
 @media (orientation: portrait) and (max-width: 700px) {
   #hud { flex-wrap: wrap; align-content: flex-start; gap: 8px; padding-left: 12px; padding-right: 12px; }
   .box { flex: 1 1 150px; }
+  .flip #hud { padding-left: 12px; padding-right: 12px; }
+  .flip #escape { margin: 0; }
   #escape { order: 9; flex: 1 0 100%; width: auto; margin: 0; }
   .ways { grid-auto-flow: column; grid-auto-columns: 1fr; }
-  #toast { top: 46%; width: max-content; max-width: calc(100% - 24px); font-size: 1.15rem; line-height: 1.3; white-space: normal; text-wrap: balance; text-align: center; border-radius: 22px; }
+  #toast { top: 57%; width: max-content; max-width: calc(100% - 24px); font-size: 1.15rem; line-height: 1.3; white-space: normal; text-wrap: balance; text-align: center; border-radius: 22px; }
+  /* No room for both on a narrow upright phone: while somebody is on the stairs, the way out wins. */
+  body:has(#escape:not([hidden])) #toast { visibility: hidden; }
   .panel { padding: 14px 16px; }
   .panel ul { margin: 10px 0 12px; gap: 5px; font-size: .95rem; line-height: 1.35; }
   .launch { gap: 10px; }
@@ -159,11 +180,14 @@ fieldset input:focus-visible + span { outline: 4px solid var(--teal); outline-of
   .panel ul { margin: 6px 0 8px; font-size: .88rem; line-height: 1.3; }
   .row, .hint, .small { margin-top: 5px; }
   .hint { font-size: .82rem; }
+  .row { gap: 5px 4px; }
+  .row button { padding-inline: 5px; font-size: .78rem; }
+  .row a { padding: 6px 2px; font-size: .82rem; }
 }
 @media (orientation: portrait) and (max-width: 700px) and (pointer: coarse) { #start:not(.dared) #rotate { display: block; } }
 
 /* Phones held sideways, with the browser's own bars taking height. */
-@media (max-height: 430px) and (orientation: landscape) {
+@media (max-height: 540px) and (orientation: landscape) { /* also tablets held sideways: about 485 high under the tabs */
   #hud { padding-top: max(8px, env(safe-area-inset-top)); gap: 8px; }
   .box { padding: 3px 12px 6px; min-width: 180px; line-height: 1.3; }
   #score { font-size: 1.4rem; }
@@ -176,7 +200,9 @@ fieldset input:focus-visible + span { outline: 4px solid var(--teal); outline-of
   #toast { top: auto; bottom: 8px; font-size: 1.1rem; padding: 5px 20px; }
   .panel { padding: 8px 18px; border-radius: 20px; }
   #start { width: min(820px, calc(100% - 24px)); }
-  #over { width: min(580px, calc(100% - 24px)); }
+  #over { width: min(740px, calc(100% - 24px)); }
+  #over .actions { gap: 8px; }
+  #over .actions button { padding-inline: 12px; }
   #dare { padding: 2px 12px 4px; font-size: .9rem; line-height: 1.25; }
   #dare strong { font-size: 1rem; }
   h1 { font-size: 1.6rem; }
@@ -194,7 +220,7 @@ fieldset input:focus-visible + span { outline: 4px solid var(--teal); outline-of
   dl { margin: 3px 0 8px; }
 }
 /* Sideways there is width to spare: the rules beside the buttons, not above them. */
-@media (max-height: 430px) and (orientation: landscape) and (min-width: 600px) {
+@media (max-height: 540px) and (orientation: landscape) and (min-width: 600px) {
   #start { display: grid; grid-template-columns: 1fr auto; column-gap: 16px; align-items: center; }
   #start > * { grid-column: 1 / -1; }
   #start .intro { grid-column: 1; grid-row: 1; }
@@ -211,7 +237,8 @@ fieldset input:focus-visible + span { outline: 4px solid var(--teal); outline-of
 /* The shortest screens have no height for a second row of small buttons. */
 @media (max-height: 320px) and (orientation: landscape) {
   .row { gap: 4px; }
-  .row button { padding-inline: 5px; }
+  .row button { padding-inline: 4px; font-size: .78rem; }
+  .row a { font-size: .82rem; padding-inline: 2px; }
 }
 /* The narrowest phones (an old iPhone SE, or a newer one set to larger text). */
 @media (orientation: portrait) and (max-width: 345px) {
@@ -221,7 +248,7 @@ fieldset input:focus-visible + span { outline: 4px solid var(--teal); outline-of
   .launch #btn-play { padding-inline: 8px; font-size: 1.05rem; min-height: 48px; }
   #btn-together { padding-inline: 8px; font-size: .95rem; }
   .row { gap: 5px; }
-  .row button { padding-inline: 6px; font-size: .8rem; }
+  .row button { padding-inline: 5px; font-size: .76rem; }
   .row a { padding-block: 4px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
