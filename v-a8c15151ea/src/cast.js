@@ -2,6 +2,7 @@
 // Poses follow the game state; springs and followers make them move like bodies.
 import { PEOPLE, WORLD } from './config.js';
 import { INK, YOLK, WHITE, clamp, lerp, easeOut, easeInOut, follow, spring, joint } from './pen.js';
+import { HELI } from './heli.js';
 
 const SHIRTS = ['#f0603a', '#2f93bd', '#8a68bb', '#3fae68', '#ea7fa4', '#f7ab3c'];
 const SKINS = ['#f6cda6', '#dca377', '#a9713f', '#f2bd92'];
@@ -85,6 +86,8 @@ export function createCast(c, pen, calm, sprites) {
     const lane = (p.look % 4) * 3.4; // people walk at slightly different depths
     c.save();
     c.translate(p.x, 5 + lane);
+    c.fillStyle = 'rgba(43,37,64,.11)'; // long shadow, away from the light
+    pen.ellipse(H * 0.36 + fall * 10, -2, lerp(H * 0.42, H * 0.5, fall) * (1 - air / 90), 5);
     c.fillStyle = 'rgba(43,37,64,.2)';
     pen.ellipse(fall * 12 * -p.dir, 1, lerp(19, 40, fall) * (1 - air / 60), 4.5);
     c.translate(0, -air - fall * 11);
@@ -415,7 +418,8 @@ export function createCast(c, pen, calm, sprites) {
     const kind = g.climb > 0 ? g.move.kind : '';
     const p = kind ? 1 - g.climb / g.move.time : 1;
     if ((kind === 'rope' || kind === 'ladder') && !calm.matches) return climber(g, kind, p, y, T);
-    const inside = kind ? (p < 0.35 ? easeInOut(p / 0.35) : p > 0.65 ? easeInOut((1 - p) / 0.35) : 1) : 0;
+    if (kind === 'heli' && p > HELI.grab && p < HELI.drop) return; // hanging under the helicopter
+    const inside = kind && kind !== 'heli' ? (p < 0.35 ? easeInOut(p / 0.35) : p > 0.65 ? easeInOut((1 - p) / 0.35) : 1) : 0;
     if (inside >= 0.98) return;
     hero.thrown += dt;
     hero.power = follow(hero.power, aim ? 0.35 + aim.power * 0.65 : 0, 20, dt);
@@ -484,8 +488,72 @@ export function createCast(c, pen, calm, sprites) {
     const hy = -3 - Math.sin(hero.arm) * reach;
     const [ex, ey] = joint(8, -3, hx, hy, 19, 19, 1);
     pen.limb([8, -3, ex, ey, hx, hy], '#f1b98d', 10);
-    if (hero.pop > 0.05) pen.egg(hx, hy - 6, Math.PI / 2, 1, hero.pop);
+    const held = g.armed ? { tomato: '#e8483f', balloon: '#5bb5e0', sticky: '#8fd16a' }[g.special] : g.ice?.ready ? 'ice' : null; // what the next throw is
+    grip(hx, hy, Math.atan2(hy - ey, hx - ex), hero.pop, held);
     c.restore();
+  }
+
+  // A real hand at the end of the forearm (angle: the forearm's direction): palm, thumb
+  // and four fingers. hold 1: they close around the egg; 0: open, the egg just left.
+  const HAND = '#f1b98d';
+  function grip(x, y, angle, hold, held) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(angle);
+    const k = clamp(hold);
+    pen.limb([1, -5, 7, -10 + k, 13 + k * 3, -11 + k * 2], HAND, 4); // thumb, behind the egg
+    pen.shape(HAND, () => c.ellipse(4, 0, 8, 7, 0, 0, 7), 2.3);
+    if (k > 0.05) {
+      c.save();
+      c.translate(19, 0);
+      c.rotate(-angle);
+      if (held === 'ice') {
+        pen.shape('#9fd8f2', () => c.ellipse(0, 0, 8.5 * k, 10.5 * k, 0, 0, 7), 2.3);
+        c.fillStyle = 'rgba(255,255,255,.8)';
+        pen.ellipse(-2.5 * k, -4 * k, 2.2 * k, 3.5 * k);
+      } else if (held) pen.shape(held, () => c.arc(0, 0, 10.5 * k, 0, 7), 2.3);
+      else pen.egg(0, 0, Math.PI / 2, 1, k);
+      c.restore();
+    }
+    // fingers: knuckle, middle joint, tip. Closed they wrap over the egg's near side.
+    [[-5.6, 8.4], [-1.9, 9.6], [1.8, 9.2], [5.3, 7.4]].forEach(([dy, len]) => {
+      const open = [10, dy * 1.15, 10 + len * 0.55, dy * 1.35, 10 + len, dy * 1.5];
+      const shut = [10, dy, 13.5, dy * 0.9 + 1, 15.5, dy * 0.7 + 2];
+      pen.limb(open.map((v, i) => v + (shut[i] - v) * k), HAND, 3);
+    });
+    c.fillStyle = 'rgba(255,255,255,.45)'; // nails catch the light
+    if (k > 0.5) for (const dy of [-5.6, -1.9, 1.8]) pen.ellipse(15.6, dy * 0.7 + 1.2, 1.2, 0.8);
+    c.restore();
+  }
+
+  // Hanging from the helicopter's ladder by both hands at (x, y), legs swinging.
+  function hanging(x, y, T) {
+    const kick = calm.matches ? 0 : Math.sin(T * 9);
+    c.save();
+    c.translate(x, y + 62);
+    c.rotate(calm.matches ? 0 : Math.sin(T * 5 + 1) * 0.08);
+    pen.limb([-5, 40, -9 + kick * 6, 56, -6 + kick * 10, 72], '#4a78ad', 10);
+    pen.limb([5, 40, 10 - kick * 6, 56, 8 - kick * 10, 72], '#4a78ad', 10);
+    pen.limb([-12, -10, -12, -38, -6, -62], '#f1b98d', 9);
+    pen.shape('#fbfbf7', () => c.roundRect(-19, -14, 38, 60, [16, 16, 8, 8]));
+    pen.shape('#f1b98d', () => c.ellipse(0, -30, 22, 22.5, 0, 0, 7));
+    pen.shape('#3b2314', () => {
+      c.arc(-1, -34, 23, Math.PI * 0.9, Math.PI * 1.86);
+      c.quadraticCurveTo(5, -43, -23, -25);
+    }, 2.4);
+    eyes(8, -33, 1.4, -1.8, false, false, true);
+    c.fillStyle = '#3b2314';
+    pen.ellipse(8, -21, 7, 3.6);
+    pen.ellipse(17, -21, 5, 3.4);
+    c.fillStyle = INK;
+    pen.ellipse(12, -14, 4.5, 4); // a shout of joy
+    pen.limb([12, -10, 12, -38, 6, -62], '#f1b98d', 10);
+    c.restore();
+  }
+
+  // The street was just seen from the other side: everybody keeps their look on screen.
+  function mirror() {
+    for (const m of moods.values()) m.face = -m.face;
   }
 
   // Over the rail: down a rope or up a ladder, outside the building.
@@ -539,5 +607,5 @@ export function createCast(c, pen, calm, sprites) {
     c.restore();
   }
 
-  return { reset, person, peek, onHit, onThrow, thrower, umbrella, forget: (id) => moods.delete(id) };
+  return { reset, person, peek, onHit, onThrow, thrower, hanging, mirror, umbrella, forget: (id) => moods.delete(id) };
 }

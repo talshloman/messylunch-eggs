@@ -1,6 +1,6 @@
 import './compat.js';
-import { APP, RULES, WORLDS } from './config.js';
-import { createGame, step, throwEgg, startReload, aimAtPoint, intruder, escapes, escape } from './engine.js';
+import { APP, RULES, WORLDS, SPECIALS } from './config.js';
+import { createGame, step, throwEgg, startReload, aimAtPoint, intruder, escapes, escape, arm } from './engine.js';
 import { createRenderer } from './render.js';
 import { createInput } from './input.js';
 import { createAnalytics } from './analytics.js';
@@ -47,6 +47,7 @@ let toastT = 0;
 let cheered = false; // passing the target was already celebrated in this round
 let freeze = 0; // a blink of stillness when an egg lands, so hits feel heavy
 let oldBest = 0; // the record when this round started
+let oldToday = 0; // today's best on the daily street when this round started
 let chasing = false; // the target is a friend's result of today
 let target = 0; // the score to pass: the friend's in a duel, else the record
 let beatT = 0; // seconds to the next heartbeat
@@ -66,7 +67,7 @@ const stats = createAnalytics({
 
 const input = createInput(canvas, {
   active: () => screen === 'play',
-  flip: () => side.right,
+  flip: () => side.right !== !!game.across, // the building across the street is on the other side of the screen
   onThrow: (aim) => throwEgg(game, aim.angle, aim.power),
   // Accessible mode: a tap on a spot throws there, no dragging needed.
   onTap(x, y) {
@@ -82,7 +83,9 @@ const input = createInput(canvas, {
     }
     if (code === 'KeyW') run('up');
     if (code === 'KeyS') run('down');
+    if (code === 'KeyH') run('heli');
     if (code === 'KeyR' && screen === 'play') startReload(game);
+    if (code === 'KeyE' && screen === 'play') arm(game);
     if (code === 'KeyM') toggle('sound');
   },
 });
@@ -96,10 +99,10 @@ function load() {
   }
   const points = (n) => (Number.isSafeInteger(n) && n > 0 ? n : 0);
   return {
-    best: points(d.best),
-    bestEasy: points(d.bestEasy), // each world and mode has its own record
-    bestMarket: points(d.bestMarket),
-    bestMarketEasy: points(d.bestMarketEasy),
+    // One record for every place and the daily street; accessible mode keeps its own, a tap aims too well to compare.
+    // Records kept apart before (market, today's street) join it.
+    best: Math.max(points(d.best), points(d.bestMarket), d.daily && !d.daily.easy ? points(d.daily.best) : 0),
+    bestEasy: Math.max(points(d.bestEasy), points(d.bestMarketEasy), d.daily?.easy ? points(d.daily.best) : 0),
     world: Object.keys(WORLDS).includes(d.world) ? d.world : 'street',
     easy: d.easy === true,
     sound: d.sound !== false,
@@ -108,10 +111,20 @@ function load() {
     last: points(d.last), // the last day played, as a day number
     month: points(d.month), // 202612
     days: points(d.days), // days played in that month: only ever grows
+    // Points of every round put together: they open the cupboard. Whoever played before it existed starts with their records.
+    total: d.total === undefined ? points(d.best) + points(d.bestEasy) + points(d.bestMarket) + points(d.bestMarketEasy) : points(d.total),
+    ammoUsed: d.ammoUsed === true, // the cupboard has been used once: no more explaining it
   };
 }
-const usualKey = () => `best${world() === 'market' ? 'Market' : ''}${saved.easy ? 'Easy' : ''}`;
-const best = () => (isDaily() ? state().best : saved[usualKey()]);
+const opened = () => SPECIALS.order.filter((k) => saved.total >= SPECIALS[k].opens);
+// What this round brings from the cupboard: each open thing in turn, the newest first. Never on the daily street or in a challenge.
+function cupboard() {
+  const open = opened().reverse();
+  return duel || isDaily() || !open.length ? [] : Array.from({ length: SPECIALS.perRound }, (_, i) => open[i % open.length]);
+}
+const nextAmmo = () => SPECIALS.order.find((k) => saved.total < SPECIALS[k].opens);
+const usualKey = () => (saved.easy ? 'bestEasy' : 'best');
+const best = () => saved[usualKey()]; // the record: the same in every place
 function save() {
   try {
     localStorage.setItem(KEY, JSON.stringify(saved));
@@ -163,7 +176,7 @@ async function send(text, url) {
 function newDay() {
   const now = new Date();
   const day = dayOf(now);
-  const back = comeback(saved.last, day, !!(saved.best || saved.bestEasy || saved.bestMarket || saved.bestMarketEasy));
+  const back = comeback(saved.last, day, !!(saved.best || saved.bestEasy));
   if (!back) return;
   const month = now.getFullYear() * 100 + now.getMonth() + 1;
   saved.days = saved.month === month ? saved.days + 1 : 1;
@@ -189,19 +202,22 @@ function newRound() {
       save();
     }
   }
-  game = round ? createGame(round.seed, round.world, round.twist) : createGame(duel ? duel.seed : newSeed(), world());
+  game = round ? createGame(round.seed, round.world, round.twist, [], true) : createGame(duel ? duel.seed : newSeed(), world(), null, cupboard(), true);
+  if (saved.easy) game.ice.need = RULES.ice.easy; // tapping a spot aims better than a drag
   renderer.reset();
   pending = 0;
   freeze = 0;
   cheered = false;
   toastT = 0;
   oldBest = best();
+  oldToday = round ? state().best : 0;
   target = duel ? duel.score : Math.max(oldBest, round ? friend() : 0);
   chasing = !!round && target > oldBest;
   beatT = 0;
   closeSaid = false;
   met = new Set();
   show('play');
+  if (game.special && !saved.ammoUsed) toast(T.ammo.first(T.ammo.name[game.special]));
   stats.event('egg_round_start', { world: world(), easy: saved.easy, duel: !!duel, daily: round ? round.twist.name : 'none' });
 }
 // Back to the usual game, on a new street each time.
@@ -239,6 +255,11 @@ function finish() {
   input.cancel();
   const s = game.stats;
   const record = keepBest();
+  const before = opened().length;
+  if (s.specials) saved.ammoUsed = true;
+  saved.total = Math.min(Number.MAX_SAFE_INTEGER, saved.total + Math.max(0, game.score));
+  save();
+  const fresh = opened().length > before ? opened().at(-1) : null; // just opened by this round
   if (round && record && saved.daily?.day === round.day) {
     Object.assign(saved.daily, { who: game.over.who, nth: saved.daily.tries });
     save();
@@ -251,6 +272,16 @@ function finish() {
   $('over-accuracy').textContent = `${accuracy}%`;
   $('over-far').textContent = T.meters(Math.round(s.farthest / 20));
   $('over-calls').textContent = s.callsStopped;
+  // The cupboard: what just opened, else how far the next thing is. Not after a daily street or a challenge: those say enough.
+  const coming = nextAmmo();
+  const news = fresh ? T.ammo.opened(T.ammo.name[fresh]) : !round && !duel && coming ? T.ammo.next(SPECIALS[coming].opens - saved.total, T.ammo.name[coming]) : '';
+  $('over-ammo').textContent = news;
+  $('over-ammo').hidden = !news;
+  $('over-ammo').classList.toggle('fresh', !!fresh);
+  if (fresh) {
+    renderer.celebrate();
+    audio.play('record');
+  }
   $('btn-share').textContent = T.share;
   $('btn-share').hidden = !(round ? state().best : game.score) || !canShare();
   $('btn-again').textContent = !round ? T.again : triesLeft() ? T.daily.again(state().tries + 1, TRIES) : T.daily.usual;
@@ -270,16 +301,21 @@ function finish() {
     record,
     tricks: s.tricks,
     escapes: s.escapes,
+    helis: s.helis,
+    ices: s.ices,
+    bestStreak: s.bestStreak,
     world: world(),
     easy: saved.easy,
     duel: result ? result.kind : 'none',
     daily: round ? round.twist.name : 'none',
     attempt: round ? state().tries : 0,
+    ammo: game.special ?? 'none',
+    specials: s.specials,
   });
 }
 function dailyEnd(record) {
   const next = triesLeft() ? T.daily.left(triesLeft()) : T.daily.tomorrow(dailyOf(round.day + 1));
-  const how = chasing && game.score > target ? T.daily.passed : record ? T.daily.record : T.daily.best(state().best);
+  const how = chasing && game.score > target ? T.daily.passed : record ? T.record : T.daily.best(state().best);
   return `${how}${how.endsWith('!') ? '' : '.'} ${next}`;
 }
 
@@ -287,19 +323,19 @@ function dailyEnd(record) {
 function keepBest() {
   if (target && !cheered && game.score > target) {
     cheered = true;
-    toast(duel ? T.duel.ahead : chasing ? T.daily.passed : round ? T.daily.record : T.record);
+    toast(duel ? T.duel.ahead : chasing ? T.daily.passed : T.record);
     audio.play('record');
     renderer.celebrate();
   }
   // Points spent on an escape are gone from the record too.
   const now = Math.max(oldBest, game.score);
-  if (round) {
-    // A round that began before midnight does not count for the new day.
-    if (saved.daily?.day === round.day && now !== saved.daily.best) {
-      Object.assign(saved.daily, { best: now, level: game.level, easy: saved.easy });
-      save();
-    }
-  } else if (now !== saved[usualKey()]) {
+  // A round that began before midnight does not count for the new day.
+  const today = Math.max(oldToday, game.score);
+  if (round && saved.daily?.day === round.day && today !== saved.daily.best) {
+    Object.assign(saved.daily, { best: today, level: game.level, easy: saved.easy });
+    save();
+  }
+  if (now !== saved[usualKey()]) {
     saved[usualKey()] = now;
     save();
   }
@@ -340,6 +376,20 @@ function handle(e) {
   if (e.type === 'escape' || e.type === 'over') $('say').textContent = '';
   if (e.type === 'fooled') toast(T.fooled[e.who]);
   if (e.type === 'police') toast(T.police);
+  if (e.type === 'gust') { // which way on the screen: the street may be drawn turned around
+    toast(T.gust(e.wind > 0 !== (side.right !== game.across)));
+    $('say').textContent = $('toast').textContent;
+  }
+  if (e.type === 'calm') toast(T.calm);
+  if (e.type === 'ice') {
+    toast(T.ice.ready(game.ice.need));
+    $('say').textContent = T.ice.held;
+  }
+  if (e.type === 'freeze') {
+    toast(T.ice.freeze);
+    $('say').textContent = T.ice.freeze;
+  }
+  if (e.type === 'thaw') toast(T.ice.thaw);
   if (e.type === 'flight') {
     audio.play(e.kind);
     if (e.kind === 'drone' || !met.has(e.kind)) toast(T.flight[e.kind]); // danger is announced every time
@@ -357,12 +407,14 @@ function put(id, text) {
   if (el.textContent !== String(text)) el.textContent = text;
 }
 function hud() {
+  // Score, carton and buttons stay on the side away from our building, also across the street.
+  document.documentElement.classList.toggle('flip', side.right !== !!game.across);
   put('score', game.score);
   put('floor', T.floor(game.rules.floor + 1, game.level));
   // The race to the friend's score or to the record, once there is one to beat.
   const beaten = target > 0 && game.score > target;
   $('race').hidden = !target;
-  const goal = chasing ? [T.daily.passed, T.daily.toFriend] : round ? [T.daily.record, T.toBest] : [T.record, T.toBest];
+  const goal = chasing ? [T.daily.passed, T.daily.toFriend] : [T.record, T.toBest];
   put('best', duel ? T.duel.toBeat(target - game.score) : beaten ? goal[0] : goal[1](target - game.score));
   $('race-bar').style.transform = `scaleX(${target ? Math.min(1, game.score / target) : 0})`;
   $('box').classList.toggle('gold', beaten);
@@ -374,6 +426,27 @@ function hud() {
   if (box.getAttribute('aria-label') !== label) box.setAttribute('aria-label', label);
   [...box.children].forEach((el, i) => el.classList.toggle('used', i >= game.eggsLeft));
   box.classList.toggle('loading', game.reload > 0);
+  // The run of direct hits toward an ice egg: one pip per hit, all blue when it is in the hand.
+  const run = $('streak');
+  run.hidden = !game.ice.on;
+  if (game.ice.on) {
+    const lit = game.ice.ready ? game.ice.need : game.ice.streak;
+    if (run.children.length !== game.ice.need) run.replaceChildren(...Array.from({ length: game.ice.need }, () => document.createElement('i')));
+    [...run.children].forEach((el, i) => el.classList.toggle('on', i < lit));
+    run.classList.toggle('ready', game.ice.ready);
+    const say = game.ice.ready ? T.ice.held : T.ice.streak(game.ice.streak, game.ice.need);
+    if (run.getAttribute('aria-label') !== say) run.setAttribute('aria-label', say);
+  }
+  const special = $('btn-special');
+  special.hidden = !game.special;
+  if (game.special) {
+    special.dataset.kind = game.special;
+    special.classList.toggle('on', game.armed);
+    special.disabled = game.specialsLeft <= 0;
+    put('special-left', game.specialsLeft);
+    const say = T.ammo.label(T.ammo.name[game.special], game.specialsLeft, game.armed);
+    if (special.getAttribute('aria-label') !== say) special.setAttribute('aria-label', say);
+  }
 }
 
 // The way out, shown only while somebody is on the stairs to our floor.
@@ -385,17 +458,18 @@ function run(way) {
 function escapePanel() {
   const who = screen === 'play' ? intruder(game) : null;
   const ways = escapes(game);
-  const open = !!who && (ways.up || ways.down);
+  const open = !!who && (ways.up || ways.down || ways.heli);
   if (!open && $('escape').contains(document.activeElement)) canvas.focus({ preventScroll: true });
   $('escape').hidden = !open;
   if (!open) return;
   put('escape-title', T.inside[who.type]);
   $('escape-bar').style.transform = `scaleX(${Math.max(0, who.timer / RULES.stairs[who.goal])})`;
-  for (const way of ['up', 'down']) {
+  for (const way of ['up', 'down', 'heli']) {
     const b = $(`btn-${way}`);
     b.hidden = !ways[way];
-    b.disabled = ways.missing > 0;
-    const price = T.price(game.escapeCost, ways.missing);
+    const missing = way === 'heli' ? ways.heliMissing : ways.missing;
+    b.disabled = missing > 0;
+    const price = T.price(game.escapeCost + (way === 'heli' ? RULES.heliExtra : 0), missing);
     if (b.dataset.price === price) continue;
     b.dataset.price = price;
     const small = document.createElement('small');
@@ -425,7 +499,7 @@ function settings() {
   if (duel) $('dare-score').textContent = T.duel.dare(duel);
   for (const b of document.querySelectorAll('[data-solo]')) b.hidden = !duel;
   const score = best();
-  const lines = isDaily() ? friend() > score ? [T.daily.friend(friend())] : [score && T.daily.best(score), saved.days > 1 && T.daily.days(saved.days)] : [score && !duel && T.best(score)];
+  const lines = isDaily() ? friend() > score ? [T.daily.friend(friend())] : [score && T.best(score), state().best && T.daily.best(state().best), saved.days > 1 && T.daily.days(saved.days)] : [score && !duel && T.best(score)];
   $('start-best').textContent = lines.filter(Boolean).join(' · ');
   $('easy-hint').hidden = !saved.easy || isDaily(); // the day's surprise takes its place
   $('install-hint').hidden = true;
@@ -477,12 +551,18 @@ $('btn-daily').addEventListener('click', () => {
 });
 for (const b of document.querySelectorAll('[data-solo]')) b.addEventListener('click', usualGame);
 for (const b of document.querySelectorAll('[data-home]')) b.addEventListener('click', home);
+$('btn-special').addEventListener('click', () => {
+  if (screen === 'play') arm(game);
+  canvas.focus({ preventScroll: true });
+});
+
 addEventListener('hashchange', () => location.reload()); // another challenge opened in this tab
 for (const a of document.querySelectorAll('a[hreflang]')) a.addEventListener('click', () => (a.hash = location.hash)); // a friend's link keeps working in the other language
 $('btn-resume').addEventListener('click', resume);
 $('btn-pause').addEventListener('click', pause);
 $('btn-up').addEventListener('click', () => run('up'));
 $('btn-down').addEventListener('click', () => run('down'));
+$('btn-heli').addEventListener('click', () => run('heli'));
 $('carton').addEventListener('click', () => {
   if (screen !== 'play') return;
   startReload(game);
@@ -543,4 +623,11 @@ if (['localhost', '127.0.0.1'].includes(location.hostname)) {
       return game;
     },
   };
+  // Trying the cupboard on this computer without playing for it first.
+  if (location.hash === '#open-cupboard') {
+    saved.total = Math.max(saved.total, SPECIALS.sticky.opens);
+    save();
+    history.replaceState(null, '', location.pathname);
+    settings();
+  }
 }

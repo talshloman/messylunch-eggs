@@ -11,6 +11,9 @@ const FAR = {
   market: { wall: '#e7bd84', light: '#f8dcab', roof: '#d3a267', haze: '#f3d3a0' },
 };
 const BLOCKS = [[330, 150, 190], [500, 120, 270], [640, 170, 165], [830, 130, 240], [980, 180, 180], [1180, 130, 290], [1330, 170, 200], [1520, 150, 250], [1690, 180, 175]];
+// The pavement is a floor that goes back: its joints run toward one far point.
+export const PAVE = { back: -26, front: 21, vx: 700, vy: -420 };
+const deep = (x, y) => PAVE.vx + (x - PAVE.vx) * ((y - PAVE.vy) / (PAVE.front - PAVE.vy));
 const CLOTH = [['#e8483f', '#fff6e6'], ['#1f8a8c', '#fff6e6'], ['#f2a11f', '#fff6e6'], ['#6a55b0', '#fff6e6']];
 const FRUIT = [['#e8483f', '#f7932c', '#8bbf3f'], ['#f7c331', '#7d4fa0', '#e8483f'], ['#8bbf3f', '#f7932c', '#f7c331'], ['#7d4fa0', '#8bbf3f', '#e8483f']];
 
@@ -32,7 +35,7 @@ export function createScenery(c, pen, sprites) {
     grad.addColorStop(1, d);
     c.fillStyle = grad;
     c.fillRect(0, 0, w, h);
-    const [sx, sy, r] = [w * 0.83, h * 0.19, 46 * s];
+    const [sx, sy, r] = [w * 0.4, h * 0.13, 46 * s]; // upper left: all the shading in the picture agrees
     const glow = c.createRadialGradient(sx, sy, r * 0.5, sx, sy, r * 4);
     glow.addColorStop(0, 'rgba(255,247,207,.75)');
     glow.addColorStop(1, 'rgba(255,247,207,0)');
@@ -53,18 +56,43 @@ export function createScenery(c, pen, sprites) {
     }
   }
 
-  // Far houses move less than the street when the camera pulls back: depth.
-  function backdrop(world, view, T) {
+  // Depth: the farther a layer, the less it moves when the camera pulls back or follows an egg.
+  // look: how far the eye has wandered down the street, in world units.
+  function backdrop(world, view, T, look = 0) {
     const col = FAR[world];
     const slide = (view - WORLD.viewW[0]) * 0.05;
-    c.fillStyle = col.haze;
-    for (let x = 200; x < 1900; x += 150) c.fillRect(x - slide * 1.6, -150 - ((x * 7) % 130), 120, 300);
     c.save();
-    c.translate(-slide, 0);
+    c.translate(-slide * 0.5 - look * 0.03, 0);
+    sprites.draw(`skyline${world}`, 100, -470, 2100, 470, (k) => skyline(k, col));
+    c.restore();
+    c.fillStyle = col.haze;
+    for (let x = 200; x < 1900; x += 150) c.fillRect(x - slide * 1.6 - look * 0.06, -150 - ((x * 7) % 130), 120, 300);
+    c.save();
+    c.translate(-slide - look * 0.1, 0);
     sprites.draw(`blocks${world}`, 320, -320, 1560, 320, (k) => blocks(k, world, col));
     c.restore();
-    if (world === 'street') for (const x of [440, 790, 1130, 1470]) tree(x, T);
-    else lights(T);
+    if (world === 'market') lights(T);
+  }
+  // Trees stand at the back of the pavement, behind the people.
+  function trees(world, T, look = 0, wind = 0) {
+    if (world !== 'street') return;
+    c.save();
+    c.translate(-look * 0.04, PAVE.back + 6);
+    for (const x of [440, 790, 1130, 1470]) tree(x, T, wind);
+    c.restore();
+  }
+  // The farthest row: pale roofs and towers, almost sky.
+  function skyline(k, col) {
+    k.fillStyle = col.haze;
+    k.globalAlpha = 0.55;
+    for (let x = 100; x < 2200; x += 70) {
+      const tall = 150 + ((x * 37) % 230);
+      k.beginPath();
+      k.roundRect(x, -tall, 58 + ((x * 13) % 30), tall, [4, 4, 0, 0]);
+      k.fill();
+      if ((x * 7) % 5 === 0) k.fillRect(x + 22, -tall - 40, 6, 40); // an antenna
+    }
+    k.globalAlpha = 1;
   }
   function blocks(c, world, col) {
     for (const [x, bw, bh] of BLOCKS) {
@@ -80,6 +108,12 @@ export function createScenery(c, pen, sprites) {
           c.fill();
         }
       }
+      // painted once into the picture: air between the far houses and the street, they fade into it
+      const mist = c.createLinearGradient(0, -bh, 0, 0);
+      mist.addColorStop(0, 'rgba(255,255,255,0)');
+      mist.addColorStop(1, world === 'market' ? 'rgba(255,240,214,.32)' : 'rgba(234,248,244,.36)');
+      c.fillStyle = mist;
+      c.fillRect(x, -bh, bw, bh);
       if (world === 'street') {
         c.fillStyle = col.roof;
         c.fillRect(x + bw * 0.6, -bh - 15, 26, 10);
@@ -88,13 +122,26 @@ export function createScenery(c, pen, sprites) {
     }
   }
 
-  function tree(x, T) {
-    const sway = Math.sin(T * 0.9 + x) * 3;
-    pen.line('#7a5a3f', 11, () => {
+  function tree(x, T, wind = 0) {
+    const sway = Math.sin(T * 0.9 + x) * 3 + (wind / 160) * (7 + Math.sin(T * 6 + x) * 3); // bends in a strong wind
+    // its shadow lies on the pavement, away from the light
+    c.fillStyle = 'rgba(43,37,64,.13)';
+    pen.ellipse(x + 46, 3, 62, 7);
+    c.fillStyle = 'rgba(43,37,64,.18)';
+    pen.ellipse(x + 2, 1, 14, 3.5);
+    pen.line('#6b4c34', 12, () => {
       c.moveTo(x, 0);
       c.quadraticCurveTo(x, -50, x + sway * 0.5, -84);
     });
+    pen.line('#93714f', 4, () => {
+      c.moveTo(x - 3, -4);
+      c.quadraticCurveTo(x - 3, -50, x - 2 + sway * 0.5, -80);
+    });
     const leaf = (dx, dy, r, k) => pen.circle(x + dx + sway * k, dy, r);
+    c.fillStyle = '#2d7550'; // the shaded underside first: the crown is round
+    leaf(6, -96, 42, 0.8);
+    leaf(-28, -82, 25, 0.6);
+    leaf(38, -84, 26, 0.7);
     c.fillStyle = '#3f9160';
     leaf(0, -106, 42, 0.8);
     leaf(-33, -90, 27, 0.6);
@@ -127,11 +174,28 @@ export function createScenery(c, pen, sprites) {
 
   function street(world) {
     const market = world === 'market';
-    c.fillStyle = market ? '#ecd2a2' : '#d8dde2';
-    c.fillRect(-50, 0, 3000, 28);
-    c.fillStyle = market ? '#d9b67e' : '#b9c1c9';
-    for (let x = 0; x < 2900; x += 60) c.fillRect(x, 0, 2, 24);
-    if (market) for (let x = 30; x < 1900; x += 60) c.fillRect(x, 12, 2, 14);
+    const { back, front } = PAVE;
+    const floor = c.createLinearGradient(0, back, 0, front);
+    floor.addColorStop(0, market ? '#f7e5c0' : '#eef1f4');
+    floor.addColorStop(1, market ? '#e2c48e' : '#cdd4db');
+    c.fillStyle = floor;
+    c.fillRect(-50, back, 3000, front - back + 7);
+    c.fillStyle = market ? 'rgba(150,100,50,.28)' : 'rgba(70,90,110,.22)'; // where it meets the far street
+    c.fillRect(-50, back, 3000, 2.5);
+    c.strokeStyle = market ? '#d2ab72' : '#b6bfc8';
+    c.lineWidth = 1.6;
+    c.beginPath();
+    for (let x = -120; x < 3000; x += 60) {
+      c.moveTo(x, front);
+      c.lineTo(deep(x, back), back);
+    }
+    for (const y of [-17, -6, 7]) {
+      c.moveTo(-50, y);
+      c.lineTo(2950, y);
+    }
+    c.stroke();
+    c.fillStyle = 'rgba(255,255,255,.5)'; // the curb's lit edge
+    c.fillRect(-50, front - 1, 3000, 2);
     for (let i = 0; i < 40; i++) {
       c.fillStyle = market ? (i % 2 ? '#cfa066' : '#e0b87c') : i % 2 ? '#f5f5f0' : '#3f7cac';
       c.fillRect(-50 + i * 80, 21, 80, 9);
@@ -153,7 +217,8 @@ export function createScenery(c, pen, sprites) {
       const x = WORLD.handX + (m - 1) * RULES.distanceStep;
       if (x > view - 25) break;
       c.fillStyle = YOLK;
-      c.fillRect(x - 2, 0, 4, 21);
+      const { back, front } = PAVE;
+      pen.poly(x - 2.5, front, x + 2.5, front, deep(x + 1.5, back + 8), back + 8, deep(x - 1.5, back + 8), back + 8);
       pen.label(`×${m}`, x, 54, 24, YOLK);
     }
   }
@@ -231,8 +296,22 @@ export function createScenery(c, pen, sprites) {
     });
     c.restore();
   };
+  // The building's shadow lies on the pavement, away from the sun.
+  function buildingShadow() {
+    const g = c.createLinearGradient(200, 0, 400, 0);
+    g.addColorStop(0, 'rgba(43,37,64,.2)');
+    g.addColorStop(1, 'rgba(43,37,64,0)');
+    c.fillStyle = g;
+    c.beginPath();
+    c.moveTo(200, 0);
+    c.lineTo(400, 0);
+    c.lineTo(370, 28);
+    c.lineTo(200, 28);
+    c.closePath();
+    c.fill();
+  }
   function building(floor, T) {
-    sprites.draw(`building${floor}`, -62, -660, 310, 664, (k, own) => paintBuilding(k, own, floor));
+    sprites.draw(`building${floor}`, -62, -676, 330, 680, (k, own) => paintBuilding(k, own, floor));
     for (const y of [-92, ...WORLD.handY.map((hand) => -hand - 28)]) flowers(y === -92 ? 30 : 28, y, T + y);
     laundry(-WORLD.handY[0] + 46, T);
     cat(116, -WORLD.handY[2] + 9, T);
@@ -275,7 +354,29 @@ export function createScenery(c, pen, sprites) {
     wall.addColorStop(0, '#fbaabd');
     wall.addColorStop(0.8, '#f48da6');
     wall.addColorStop(1, '#dd718d');
+    // the side of the building, turned away from the sun: it has a body, not just a front
+    pen.shape('#c8607e', () => {
+      c.moveTo(W, 0);
+      c.lineTo(W, -H);
+      c.lineTo(W + 20, -H - 12);
+      c.lineTo(W + 20, -10);
+      c.closePath();
+    }, 3);
+    c.fillStyle = 'rgba(255,255,255,.12)';
+    for (let y = -H + 40; y < -30; y += 74) c.fillRect(W + 6, y + 4, 9, 22);
     pen.shape(wall, () => c.rect(-60, -H, W + 60, H), 3);
+    const air = c.createLinearGradient(0, -H, 0, 0); // brighter up in the sun, darker where it meets the ground
+    air.addColorStop(0, 'rgba(255,255,255,.14)');
+    air.addColorStop(0.55, 'rgba(255,255,255,0)');
+    air.addColorStop(0.9, 'rgba(43,37,64,.04)');
+    air.addColorStop(1, 'rgba(43,37,64,.16)');
+    c.fillStyle = air;
+    c.fillRect(-58, -H + 2, W + 56, H - 4);
+    const eave = c.createLinearGradient(0, -H, 0, -H + 26); // the roof's edge shades the top of the wall
+    eave.addColorStop(0, 'rgba(43,37,64,.2)');
+    eave.addColorStop(1, 'rgba(43,37,64,0)');
+    c.fillStyle = eave;
+    c.fillRect(-58, -H + 2, W + 56, 26);
     c.fillStyle = 'rgba(255,255,255,.16)';
     for (let y = -H + 60; y < -20; y += 74) for (const x of [4, 88]) c.fillRect(x + (y % 5), y, 15, 4);
     pen.shape('#fff3ea', () => c.roundRect(-60, -H - 14, W + 70, 16, 4), 3);
@@ -300,19 +401,31 @@ export function createScenery(c, pen, sprites) {
     for (let f = 0; f < 3; f++) {
       const y = -WORLD.handY[f];
       flowerWindow(c, pen, 28, y - 28, f === floor);
-      pen.shape(f === floor ? '#ffe9a8' : '#7fd1cf', () => c.roundRect(106, y - 62, 72, 108, [10, 10, 0, 0]), 3); // balcony door
+      pen.shape(f === floor ? '#ffe9a8' : '#7fd1cf', () => c.roundRect(106, y - 62, 72, 108, [10, 10, 0, 0]), 3, false); // balcony door
+      recess(c, 107.5, y - 60.5, 69, 105);
       c.fillStyle = 'rgba(255,255,255,.3)';
       pen.poly(112, y - 8, 134, y - 56, 142, y - 56, 112, y + 12);
       c.fillStyle = 'rgba(43,37,64,.25)';
       c.fillRect(140, y - 60, 3, 104);
+      pen.shape('#e9d9cc', () => { // the slab's end, seen from the side
+        c.moveTo(240, y + 47);
+        c.lineTo(254, y + 39);
+        c.lineTo(254, y + 51);
+        c.lineTo(240, y + 59);
+        c.closePath();
+      }, 2.4);
       pen.shape('#fff3ea', () => c.roundRect(92, y + 46, 150, 13, 4), 3);
-      c.fillStyle = 'rgba(43,37,64,.16)';
-      c.fillRect(100, y + 60, 98, 7);
+      const under = c.createLinearGradient(0, y + 58, 0, y + 92); // the slab's shadow on the wall
+      under.addColorStop(0, 'rgba(43,37,64,.24)');
+      under.addColorStop(1, 'rgba(43,37,64,0)');
+      c.fillStyle = under;
+      c.fillRect(96, y + 58, W - 97.5, 34);
       rail(98, 238, y + 46, c, pen);
     }
   }
   function flowerWindow(c, pen, x, y, lit) {
-    pen.shape(lit ? '#ffe9a8' : '#bfe9ea', () => c.roundRect(x, y, 46, 50, 5));
+    pen.shape(lit ? '#ffe9a8' : '#bfe9ea', () => c.roundRect(x, y, 46, 50, 5), 2.6, false);
+    recess(c, x + 1.5, y + 1.5, 43, 47);
     c.fillStyle = 'rgba(255,255,255,.5)';
     pen.poly(x + 5, y + 30, x + 22, y + 4, x + 30, y + 4, x + 5, y + 42);
     for (const sx of [x - 14, x + 47]) {
@@ -321,6 +434,12 @@ export function createScenery(c, pen, sprites) {
       for (let i = 7; i < 46; i += 8) c.fillRect(sx + 3, y + i, 7, 2);
     }
     pen.shape('#c9673f', () => c.roundRect(x - 4, y + 50, 54, 9, 2));
+  }
+  // A hole in the wall is in shadow at its top and its lit side.
+  function recess(c, x, y, w, h) {
+    c.fillStyle = 'rgba(43,37,64,.2)';
+    c.fillRect(x, y, w, 7);
+    c.fillRect(x, y + 7, 6, h - 7);
   }
   function rail(from, to, y, k = c, own = pen) {
     own.line(INK, 3, () => {
@@ -358,5 +477,5 @@ export function createScenery(c, pen, sprites) {
     else pen.circle(x + 14, y - 19, 1.5);
   }
 
-  return { sky, backdrop, street, distanceMarks, stalls, awnings, corner, building, stairwell, openDoor, rail, dent };
+  return { sky, backdrop, trees, buildingShadow, street, distanceMarks, stalls, awnings, corner, building, stairwell, openDoor, rail, dent };
 }
