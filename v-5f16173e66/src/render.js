@@ -43,7 +43,7 @@ export function createRenderer(canvas, flip = () => false) {
   let T = 0; // drawing clock, stops while paused
   let fx = []; // drops, shells, texts, rings, lost umbrellas
   let puddles = [];
-  const SPLAT = { egg: [YOLK, WHITE], tomato: ['#e8483f', '#ff8a6e'], balloon: ['#5bb5e0', '#d9f2fb'], sticky: ['#8fd16a', '#d8f5b8'] };
+  const SPLAT = { egg: [YOLK, WHITE], tomato: ['#e8483f', '#ff8a6e'], balloon: ['#5bb5e0', '#d9f2fb'], sticky: ['#8fd16a', '#d8f5b8'], ice: ['#9fd8f2', '#f2fbff'] };
   let shake = 0;
 
   function resize() {
@@ -120,6 +120,12 @@ export function createRenderer(canvas, flip = () => false) {
       ring(e.x, e.y);
       text(e.x, Math.min(e.y, hand(g).y - 15) + 30, `+${e.points}`, YOLK, 32);
       if (!calm.matches) shake = e.kind === 'bird' ? 3 : 8;
+    }
+    if (e.type === 'freeze') {
+      burst(e.x, e.y, 18, 1.3, 'ice');
+      ring(e.x, e.y);
+      text(e.x, e.y + 70, '❄', '#d9f2fb', 46);
+      if (!calm.matches) shake = Math.max(shake, 7);
     }
     if (e.type === 'splash') {
       burst(e.x, e.y + 20, 22, 1.5, 'balloon');
@@ -201,7 +207,7 @@ export function createRenderer(canvas, flip = () => false) {
     scenery.backdrop(g.world, view, T, look.x);
     scenery.street(g.world);
     scenery.trees(g.world, T, look.x, windOf(g));
-    pigeons.step(dt, view);
+    pigeons.step(g.frozen > 0 ? 0 : dt, view); // frozen with everybody else
     pigeons.draw(T, -12);
     scenery.buildingShadow();
     if (g.world === 'market') scenery.stalls();
@@ -212,6 +218,7 @@ export function createRenderer(canvas, flip = () => false) {
     }
     puddles = puddles.filter((p) => p.age < 7);
     glue(g);
+    if (g.frozen > 0) iceFloor(chill(g.frozen), view);
     if (g.heli) { // the building across the street: the same house, seen in a mirror
       c.save();
       c.translate(WORLD.across, 0);
@@ -228,6 +235,7 @@ export function createRenderer(canvas, flip = () => false) {
     scenery.rail(196, 238, -hand(g).y + 46); // in front of the body
     const order = [...g.people].sort((a, b) => (a.look % 4) - (b.look % 4) || a.id - b.id);
     for (const p of order) if (p.state !== 'search' && !(p.state === 'inside' && p.x <= WORLD.stairsX)) cast.person(p, g, dt, T, eye);
+    if (g.frozen > 0) for (const p of order) if (!indoors.includes(p)) iceFeet(p, chill(g.frozen));
     if (g.world === 'market') scenery.awnings(dt, T);
     if (w / s > view + 1) scenery.corner(view); // a wide, short screen: people come from behind it
     shadows(g);
@@ -249,7 +257,67 @@ export function createRenderer(canvas, flip = () => false) {
     weather.front(wind ? { ...(g.twist ?? {}), wind } : g.twist, w, h, s, T);
     c.restore();
     daylight(g);
+    if (g.frozen > 0) frost(g.frozen);
     if (flight >= 0) heli.cloud(flight, w, h);
+  }
+
+  // The frozen street: a cold blue light, and frost creeping in from the edges. In fast, out slowly.
+  // How frozen the street looks: in fast, out slowly.
+  function chill(left) {
+    return clamp(Math.min((RULES.ice.freeze - left) / 0.15, left / 0.6));
+  }
+  // A sheet of ice over the whole pavement: pale blue, shiny streaks and white frost.
+  function iceFloor(a, view) {
+    c.globalAlpha = a;
+    const sheet = c.createLinearGradient(0, -26, 0, 24);
+    sheet.addColorStop(0, 'rgba(225,245,255,.85)');
+    sheet.addColorStop(1, 'rgba(160,215,242,.8)');
+    c.fillStyle = sheet;
+    c.fillRect(-80, -26, view + 160, 50);
+    c.fillStyle = 'rgba(255,255,255,.7)';
+    for (let x = -40, i = 0; x < view + 80; x += 95, i++) pen.ellipse(x + (i % 3) * 23, -18 + (i % 4) * 10, 26 + (i % 3) * 14, 3.5 + (i % 2) * 2);
+    c.strokeStyle = 'rgba(255,255,255,.9)';
+    c.lineWidth = 2.2;
+    c.beginPath();
+    for (let x = 10, i = 0; x < view + 80; x += 150, i++) { // light catching the ice
+      c.moveTo(x, 18);
+      c.lineTo(x + 34, -20);
+      c.moveTo(x + 16, 18);
+      c.lineTo(x + 30, 2);
+    }
+    c.stroke();
+    c.strokeStyle = 'rgba(120,180,215,.55)';
+    c.lineWidth = 1.4;
+    c.beginPath();
+    for (let x = 70, i = 0; x < view + 80; x += 210, i++) { // cracks
+      c.moveTo(x, -6 + (i % 2) * 8);
+      c.lineTo(x + 18, -2 + (i % 2) * 8);
+      c.lineTo(x + 30, -9 + (i % 2) * 8);
+      c.moveTo(x + 18, -2 + (i % 2) * 8);
+      c.lineTo(x + 24, 7 + (i % 2) * 8);
+    }
+    c.stroke();
+    c.globalAlpha = 1;
+  }
+  // Feet stuck in a block of ice.
+  function iceFeet(p, a) {
+    const half = PEOPLE[p.type].w / 2 + 8;
+    c.globalAlpha = a * 0.85;
+    pen.shape('#bfe6f7', () => c.roundRect(p.x - half, -12, half * 2, 26, 7), 2, false);
+    c.fillStyle = 'rgba(255,255,255,.75)';
+    c.fillRect(p.x - half + 5, -8, 4, 17);
+    c.globalAlpha = 1;
+  }
+
+  function frost(left) {
+    const a = chill(left);
+    c.fillStyle = `rgba(150,210,245,${0.2 * a})`;
+    c.fillRect(0, 0, w, h);
+    const edge = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.max(w, h) * 0.75);
+    edge.addColorStop(0, 'rgba(235,248,255,0)');
+    edge.addColorStop(1, `rgba(235,248,255,${0.75 * a})`);
+    c.fillStyle = edge;
+    c.fillRect(0, 0, w, h);
   }
 
   // Whatever is in the air has a shadow on the pavement: the higher, the smaller and fainter.
@@ -354,6 +422,20 @@ export function createRenderer(canvas, flip = () => false) {
       pen.shape('#5bb5e0', () => { c.moveTo(0, 14); c.bezierCurveTo(14, 6, 13, -14, 0, -14); c.bezierCurveTo(-13, -14, -14, 6, 0, 14); }, 2.3);
       c.fillStyle = 'rgba(255,255,255,.55)';
       pen.ellipse(-4, -6, 3, 4.5);
+    } else if (kind === 'ice') {
+      c.rotate(Math.atan2(-e.vy, e.vx));
+      c.scale(1 + Math.min(0.28, speed / 4200) + wobble, 1);
+      pen.shape('#9fd8f2', () => c.ellipse(0, 0, 10.5, 8, 0, 0, 7), 2.3);
+      c.fillStyle = 'rgba(255,255,255,.8)';
+      pen.ellipse(-3, -3, 4, 2);
+      c.strokeStyle = 'rgba(255,255,255,.9)'; // a sparkle that turns with the egg
+      c.lineWidth = 1.6;
+      c.beginPath();
+      for (const r of [0, Math.PI / 3, (2 * Math.PI) / 3]) {
+        c.moveTo(3 + Math.cos(r + e.age * 6) * 4, 2 + Math.sin(r + e.age * 6) * 4);
+        c.lineTo(3 - Math.cos(r + e.age * 6) * 4, 2 - Math.sin(r + e.age * 6) * 4);
+      }
+      c.stroke();
     } else {
       c.rotate(Math.atan2(-e.vy, e.vx));
       c.scale(1 + Math.min(0.28, speed / 4200) + wobble, 1);

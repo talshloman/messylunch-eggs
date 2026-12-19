@@ -46,6 +46,11 @@ button:focus-visible { outline: 4px solid var(--teal); outline-offset: 2px; }
 .box.gold #race .bar { display: none; }
 #progress { background: var(--teal); }
 #progress, #race-bar { height: 100%; transform-origin: var(--from); transform: scaleX(0); transition: transform .2s; }
+/* The run of hits toward an ice egg. */
+#streak { display: flex; gap: 4px; margin-top: 4px; }
+#streak i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ink); background: #fff; transition: background-color .16s ease; }
+#streak i.on { background: #5bb5e0; }
+#streak.ready i { background: #2f8fc4; box-shadow: 0 0 0 2px #d9f2fb; }
 #carton { order: 1; display: grid; grid-template-columns: repeat(3, 17px); gap: 5px; padding: 8px 11px; background: #b9c7a5; }
 #carton i { width: 17px; height: 21px; border-radius: 50% 50% 48% 48% / 60% 60% 42% 42%; background: #fffaf0; border: 2px solid var(--ink); }
 #carton i.used { background: #8e9d79; border-color: #6d7a5c; }

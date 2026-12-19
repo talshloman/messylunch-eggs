@@ -488,7 +488,7 @@ export function createCast(c, pen, calm, sprites) {
     const hy = -3 - Math.sin(hero.arm) * reach;
     const [ex, ey] = joint(8, -3, hx, hy, 19, 19, 1);
     pen.limb([8, -3, ex, ey, hx, hy], '#f1b98d', 10);
-    const held = g.armed ? { tomato: '#e8483f', balloon: '#5bb5e0', sticky: '#8fd16a' }[g.special] : null; // what the next throw is
+    const held = g.armed ? { tomato: '#e8483f', balloon: '#5bb5e0', sticky: '#8fd16a' }[g.special] : g.ice?.ready ? 'ice' : null; // what the next throw is
     grip(hx, hy, Math.atan2(hy - ey, hx - ex), hero.pop, held);
     c.restore();
   }
@@ -507,7 +507,11 @@ export function createCast(c, pen, calm, sprites) {
       c.save();
       c.translate(19, 0);
       c.rotate(-angle);
-      if (held) pen.shape(held, () => c.arc(0, 0, 10.5 * k, 0, 7), 2.3);
+      if (held === 'ice') {
+        pen.shape('#9fd8f2', () => c.ellipse(0, 0, 8.5 * k, 10.5 * k, 0, 0, 7), 2.3);
+        c.fillStyle = 'rgba(255,255,255,.8)';
+        pen.ellipse(-2.5 * k, -4 * k, 2.2 * k, 3.5 * k);
+      } else if (held) pen.shape(held, () => c.arc(0, 0, 10.5 * k, 0, 7), 2.3);
       else pen.egg(0, 0, Math.PI / 2, 1, k);
       c.restore();
     }
