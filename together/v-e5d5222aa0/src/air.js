@@ -56,4 +56,4 @@ export const spill = (a, from, to, y) => Array.from({ length: RULES.spilled }, (
   x: from + ((i + 0.5 + 0.45 * Math.sin(a.id * 7 + i * 5)) * (to - from)) / RULES.spilled,
   y: y + 85 + 30 * Math.sin(a.id + i * 3), vx: 0, vy: -20, age: 0, gift: true,
 }));
-export const giveEggs = (me) => Object.assign(me, { free: RULES.freeEggs, reload: 0, eggsLeft: RULES.eggs });
+export const giveEggs = (me) => Object.assign(me, { free: RULES.freeEggs, reload: 0, eggsLeft: me.carton || RULES.eggs });

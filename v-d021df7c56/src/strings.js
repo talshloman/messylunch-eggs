@@ -9,7 +9,7 @@ export const HE = {
   climbed: (n) => `עולים לקומה ${n}!`,
   inside: { police: 'שוטר במדרגות!', suit: 'איש העסקים במדרגות!' },
   fooled: { police: 'השוטר לא מצא אותך!', suit: 'איש העסקים לא מצא אותך!' },
-  escape: { up: 'סולם למעלה', down: 'חבל למטה', heli: 'מסוק לבניין ממול' },
+  escape: { up: 'סולם למעלה', down: 'חבל למטה', heli: 'מסוק לבניין ממול', home: 'מסוק הביתה' },
   price: (cost, missing) => (missing ? `חסרות ${missing} נקודות` : `${cost} נקודות`),
   alarm: (who, ways, cost) => {
     const keys = [ways.up && 'W סולם למעלה', ways.down && 'S חבל למטה', ways.heli && 'H מסוק'].filter(Boolean).join(', ');
@@ -35,8 +35,10 @@ export const HE = {
   gift: 'משלוח! ביצים בלי הגבלה',
   freeEggs: 'ביצים בלי הגבלה',
   police: 'המשטרה בדרך!',
+  bigCarton: (n) => `הרחוב מתמלא: תבנית של ${n} ביצים!`,
   gust: (right) => `רוחות חזקות! הביצים נסחפות ${right ? 'ימינה' : 'שמאלה'}`,
   calm: 'הרוח נרגעה',
+  ice: { ready: (n) => `${n} פגיעות ברצף! ביצת קרח ביד`, freeze: 'הרחוב קפא! 5 שניות לזרוק', thaw: 'הקרח נמס', streak: (n, need) => `${n} מתוך ${need} פגיעות ברצף לביצת קרח`, held: 'ביצת קרח ביד: הזריקה הבאה מקפיאה את הרחוב' },
   caught: { police: 'המשטרה תפסה אותך', suit: 'איש העסקים עלה אליך' },
   record: 'שיא חדש!',
   best: (n) => `השיא שלך: ${n}`,
@@ -110,7 +112,7 @@ export const EN = {
   climbed: (n) => `Up to floor ${n}!`,
   inside: { police: 'Cop on the stairs!', suit: 'Suit on the stairs!' },
   fooled: { police: 'The cop lost you!', suit: 'The suit lost you!' },
-  escape: { up: 'Ladder up', down: 'Rope down', heli: 'Helicopter across' },
+  escape: { up: 'Ladder up', down: 'Rope down', heli: 'Helicopter across', home: 'Helicopter home' },
   price: (cost, missing) => (missing ? `${missing} points short` : `${cost} points`),
   alarm: (who, ways, cost) => {
     const keys = [ways.up && 'W ladder up', ways.down && 'S rope down', ways.heli && 'H helicopter'].filter(Boolean).join(', ');
@@ -136,8 +138,10 @@ export const EN = {
   gift: 'Delivery! Unlimited eggs',
   freeEggs: 'Unlimited eggs',
   police: 'The police are coming!',
+  bigCarton: (n) => `The street fills up: a ${n}-egg carton!`,
   gust: (right) => `Strong winds! Eggs drift ${right ? 'right' : 'left'}`,
   calm: 'The wind has dropped',
+  ice: { ready: (n) => `${n} hits in a row! An ice egg in your hand`, freeze: 'The street froze! 5 seconds to throw', thaw: 'The ice melted', streak: (n, need) => `${n} of ${need} hits in a row for an ice egg`, held: 'An ice egg in your hand: the next throw freezes the street' },
   caught: { police: 'The police got you', suit: 'The suit got you' },
   record: 'New record!',
   best: (n) => `Your record: ${n}`,

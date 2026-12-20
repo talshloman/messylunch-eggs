@@ -34,6 +34,7 @@ export function createGame(seed = 1, world = 'street', twist = null, cupboard = 
     rules: rulesFor(1, twist),
     score: 0,
     levelHits: 0,
+    carton: RULES.eggs, // eggs in a full carton; bigger from RULES.bigCarton.from
     eggsLeft: RULES.eggs,
     reload: 0,
     gap: 0,
@@ -59,11 +60,13 @@ export function createGame(seed = 1, world = 'street', twist = null, cupboard = 
     special: kinds[0] ?? null, // the next one, or the last one once they are all gone
     specialsLeft: kinds.length,
     armed: false, // the next throw is the special one
+    ice: { on: !!heli, need: RULES.ice.streak, streak: 0, ready: false }, // direct hits in a row earn an ice egg
+    frozen: 0, // seconds the street stays frozen
     glue: [], // sticky patches on the pavement: { x, t }
     events: [], // the caller drains this every frame
     over: null,
     nextId: 1,
-    stats: { thrown: 0, hits: 0, blocked: 0, calls: 0, callsStopped: 0, police: 0, tricks: 0, escapes: 0, helis: 0, drones: 0, planes: 0, farthest: 0, specials: 0 },
+    stats: { thrown: 0, hits: 0, blocked: 0, calls: 0, callsStopped: 0, police: 0, tricks: 0, escapes: 0, helis: 0, ices: 0, bestStreak: 0, drones: 0, planes: 0, farthest: 0, specials: 0 },
   };
   for (const [x, dir] of [[620, -1], [880, 1]]) addPerson(g, 'walker', x, dir, passerBy(g));
   return g;
@@ -259,10 +262,20 @@ export function addPerson(g, type, x, dir, rand = g.rand) {
 // angle in radians (0 = straight out, positive = up), power 0..1
 export function throwEgg(g, angle, power) {
   const special = g.armed && g.specialsLeft > 0;
-  if (g.over || g.climb > 0 || g.gap > 0 || (!special && (g.reload > 0 || g.eggsLeft <= 0))) return false;
+  const ice = !special && g.ice.ready;
+  if (g.over || g.climb > 0 || g.gap > 0 || (!special && !ice && (g.reload > 0 || g.eggsLeft <= 0))) return false;
   const from = hand(g);
   const v = throwSpeed(power);
-  g.eggs.push({ x: from.x, y: from.y, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, age: 0, kind: special ? g.cupboard[0] : 'egg' });
+  g.eggs.push({ x: from.x, y: from.y, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, age: 0, kind: special ? g.cupboard[0] : ice ? 'ice' : 'egg' });
+  if (ice) {
+    // earned, not from the carton: it even flies while the carton refills
+    g.ice.ready = false;
+    g.stats.ices += 1;
+    g.gap = RULES.throwGap;
+    g.stats.thrown += 1;
+    emit(g, 'throw', { kind: 'ice' });
+    return true;
+  }
   if (special) {
     // from the cupboard, not from the carton: it even flies while the carton refills
     const kind = g.cupboard.shift();
@@ -292,7 +305,7 @@ export function arm(g) {
 }
 
 export function startReload(g) {
-  if (g.over || g.reload > 0 || g.eggsLeft === RULES.eggs) return false;
+  if (g.over || g.reload > 0 || g.eggsLeft === g.carton) return false;
   g.eggsLeft = 0;
   g.reload = RULES.reloadTime;
   emit(g, 'reload');
@@ -308,17 +321,24 @@ export function step(g, dt) {
     g.reload -= dt;
     if (g.reload <= 0) {
       g.reload = 0;
-      g.eggsLeft = RULES.eggs;
+      g.eggsLeft = g.carton;
       emit(g, 'reloaded');
     }
   }
   if (g.climb > 0) g.climb = Math.max(0, g.climb - dt);
   gusts(g, dt);
   if (g.move?.kind === 'heli' && !g.move.crossed && g.climb <= g.move.time / 2) cross(g);
-  spawn(g, dt);
-  flights(g, dt);
+  const frozen = g.frozen > 0; // the whole street stands still, only our eggs fly
+  if (frozen) {
+    g.frozen = Math.max(0, g.frozen - dt);
+    if (g.frozen === 0) emit(g, 'thaw');
+  } else {
+    spawn(g, dt);
+    flights(g, dt);
+  }
   for (const e of g.eggs) moveEgg(g, e, dt);
   g.eggs = g.eggs.filter((e) => !e.gone);
+  if (frozen) return;
   for (const patch of g.glue) patch.t -= dt;
   g.glue = g.glue.filter((patch) => patch.t > 0);
   for (const p of g.people) {
@@ -441,7 +461,7 @@ function moveEgg(g, e, dt) {
       emit(g, 'awning', { x: e.x, y: awning.y, splat: !!e.bounced || e.kind === 'balloon', kind: e.kind });
       if (e.bounced || e.kind === 'balloon') {
         e.gone = true;
-        if (e.kind === 'balloon') burst(g, e, null, awning.y);
+        landed(g, e, e.kind === 'balloon' && burst(g, e, null, awning.y));
         witness(g, e.x, null);
         return;
       }
@@ -455,19 +475,22 @@ function moveEgg(g, e, dt) {
     const flyer = g.air.find((a) => touchesAir(e, a));
     if (flyer) {
       e.gone = true;
+      if (e.kind === 'ice') freeze(g, e);
       pop(g, flyer, e);
+      landed(g, e, true);
       return;
     }
     const target = g.people.find((p) => canBeHit(p) && touches(e, p));
     if (target) {
       e.gone = true;
-      if (e.kind === 'balloon') burst(g, e, target, e.y);
-      else hit(g, target, e);
+      if (e.kind === 'ice') freeze(g, e);
+      landed(g, e, e.kind === 'balloon' ? burst(g, e, target, e.y) : hit(g, target, e));
       return;
     }
     if (e.y <= 0) {
       e.gone = true;
-      if (e.kind === 'balloon') return burst(g, e, null, 0);
+      if (e.kind === 'balloon') return landed(g, e, burst(g, e, null, 0));
+      landed(g, e, false);
       if (e.kind === 'sticky') {
         g.glue.push({ x: e.x, t: SPECIALS.sticky.patch });
         emit(g, 'glue', { x: e.x });
@@ -486,6 +509,30 @@ function burst(g, e, first, y) {
   const wet = first ? [first, ...near] : near;
   for (const p of wet) hit(g, p, { ...e, y: Math.min(y, PEOPLE[p.type].h * 0.7) || PEOPLE[p.type].h * 0.5 });
   if (!wet.length) witness(g, e.x, null);
+  return wet.length > 0;
+}
+
+// How an aimed egg ended: a direct hit adds to the run, anything else ends it.
+// A run long enough earns an ice egg; the ice egg itself and the plane's load do not count.
+function landed(g, e, struck) {
+  if (!g.ice.on || e.gift || e.kind === 'ice') return;
+  if (!struck) {
+    g.ice.streak = 0;
+    return;
+  }
+  if (g.ice.ready) return; // one at a time
+  g.ice.streak += 1;
+  g.stats.bestStreak = Math.max(g.stats.bestStreak, g.ice.streak);
+  if (g.ice.streak < g.ice.need) return;
+  g.ice.streak = 0;
+  g.ice.ready = true;
+  emit(g, 'ice');
+}
+
+// The ice egg touched someone: everybody on the street stands still for a while.
+function freeze(g, e) {
+  g.frozen = RULES.ice.freeze;
+  emit(g, 'freeze', { x: e.x, y: e.y });
 }
 
 const canBeHit = (p) => !['flee', 'slip', 'inside', 'search'].includes(p.state);
@@ -519,7 +566,7 @@ function hit(g, p, e) {
     if (!e.gift) g.stats.blocked += 1;
     emit(g, 'block', at);
     if (!e.gift) witness(g, p.x, null);
-    return;
+    return false;
   }
   if (p.umbrella) p.umbrella = false;
   p.hits += p.type === 'police' && e.kind === 'tomato' ? 2 : 1;
@@ -554,6 +601,7 @@ function hit(g, p, e) {
   }
   if (!e.gift) witness(g, p.x, p);
   checkLevel(g);
+  return true;
 }
 
 function stick(g, p) {
@@ -576,6 +624,7 @@ function flee(p) {
 
 // People near a landing egg may stop and phone the police.
 function witness(g, x, except) {
+  if (g.frozen > 0) return; // frozen people notice nothing
   let callers = g.people.filter((p) => p.state === 'call').length;
   for (const p of g.people) {
     if (callers >= RULES.maxCallers) return;
@@ -662,7 +711,12 @@ function checkLevel(g) {
   g.level += 1;
   g.levelHits = 0;
   g.rules = { ...rulesFor(g.level, g.twist), floor: before };
-  g.eggsLeft = RULES.eggs;
+  if (g.level >= RULES.bigCarton.from && g.carton < RULES.bigCarton.eggs) {
+    g.carton = RULES.bigCarton.eggs;
+    emit(g, 'carton', { eggs: g.carton });
+  }
+  g.eggsLeft = g.carton;
+  if (g.heli) g.heliReady = true; // the helicopter is back for us every new level, also to fly home
   g.reload = 0;
   const { fresh } = g.rules.air; // a new kind shows itself first, once the climb is over
   if (fresh) {

@@ -47,6 +47,7 @@ let toastT = 0;
 let cheered = false; // passing the target was already celebrated in this round
 let freeze = 0; // a blink of stillness when an egg lands, so hits feel heavy
 let oldBest = 0; // the record when this round started
+let oldToday = 0; // today's best on the daily street when this round started
 let chasing = false; // the target is a friend's result of today
 let target = 0; // the score to pass: the friend's in a duel, else the record
 let beatT = 0; // seconds to the next heartbeat
@@ -64,10 +65,24 @@ const stats = createAnalytics({
   screen: () => `${window.screen.width}x${window.screen.height}`,
 });
 
+// Phones where touches start but never become a throw: count what the browser sends,
+// and after many touches without one, tell the anonymous error report (src/oops.js).
+const tries = { down: 0, move: 0, up: 0, cancel: 0, type: '' };
+for (const t of ['down', 'move', 'up', 'cancel']) {
+  canvas.addEventListener(`pointer${t}`, (e) => {
+    if (screen !== 'play') return;
+    tries[t] += 1;
+    tries.type = e.pointerType;
+    if (t === 'down' && tries.down === 8) globalThis.__eggOops?.report('nothrow', tries.type, `down ${tries.down} move ${tries.move} up ${tries.up} cancel ${tries.cancel}`, saved.easy ? 'easy' : '');
+  });
+}
 const input = createInput(canvas, {
   active: () => screen === 'play',
   flip: () => side.right !== !!game.across, // the building across the street is on the other side of the screen
-  onThrow: (aim) => throwEgg(game, aim.angle, aim.power),
+  onThrow: (aim) => {
+    tries.down = 0;
+    throwEgg(game, aim.angle, aim.power);
+  },
   // Accessible mode: a tap on a spot throws there, no dragging needed.
   onTap(x, y) {
     if (!saved.easy) return;
@@ -98,10 +113,10 @@ function load() {
   }
   const points = (n) => (Number.isSafeInteger(n) && n > 0 ? n : 0);
   return {
-    best: points(d.best),
-    bestEasy: points(d.bestEasy), // each world and mode has its own record
-    bestMarket: points(d.bestMarket),
-    bestMarketEasy: points(d.bestMarketEasy),
+    // One record for every place and the daily street; accessible mode keeps its own, a tap aims too well to compare.
+    // Records kept apart before (market, today's street) join it.
+    best: Math.max(points(d.best), points(d.bestMarket), d.daily && !d.daily.easy ? points(d.daily.best) : 0),
+    bestEasy: Math.max(points(d.bestEasy), points(d.bestMarketEasy), d.daily?.easy ? points(d.daily.best) : 0),
     world: Object.keys(WORLDS).includes(d.world) ? d.world : 'street',
     easy: d.easy === true,
     sound: d.sound !== false,
@@ -122,8 +137,8 @@ function cupboard() {
   return duel || isDaily() || !open.length ? [] : Array.from({ length: SPECIALS.perRound }, (_, i) => open[i % open.length]);
 }
 const nextAmmo = () => SPECIALS.order.find((k) => saved.total < SPECIALS[k].opens);
-const usualKey = () => `best${world() === 'market' ? 'Market' : ''}${saved.easy ? 'Easy' : ''}`;
-const best = () => (isDaily() ? state().best : saved[usualKey()]);
+const usualKey = () => (saved.easy ? 'bestEasy' : 'best');
+const best = () => saved[usualKey()]; // the record: the same in every place
 function save() {
   try {
     localStorage.setItem(KEY, JSON.stringify(saved));
@@ -175,7 +190,7 @@ async function send(text, url) {
 function newDay() {
   const now = new Date();
   const day = dayOf(now);
-  const back = comeback(saved.last, day, !!(saved.best || saved.bestEasy || saved.bestMarket || saved.bestMarketEasy));
+  const back = comeback(saved.last, day, !!(saved.best || saved.bestEasy));
   if (!back) return;
   const month = now.getFullYear() * 100 + now.getMonth() + 1;
   saved.days = saved.month === month ? saved.days + 1 : 1;
@@ -202,12 +217,14 @@ function newRound() {
     }
   }
   game = round ? createGame(round.seed, round.world, round.twist, [], true) : createGame(duel ? duel.seed : newSeed(), world(), null, cupboard(), true);
+  if (saved.easy) game.ice.need = RULES.ice.easy; // tapping a spot aims better than a drag
   renderer.reset();
   pending = 0;
   freeze = 0;
   cheered = false;
   toastT = 0;
   oldBest = best();
+  oldToday = round ? state().best : 0;
   target = duel ? duel.score : Math.max(oldBest, round ? friend() : 0);
   chasing = !!round && target > oldBest;
   beatT = 0;
@@ -299,6 +316,8 @@ function finish() {
     tricks: s.tricks,
     escapes: s.escapes,
     helis: s.helis,
+    ices: s.ices,
+    bestStreak: s.bestStreak,
     world: world(),
     easy: saved.easy,
     duel: result ? result.kind : 'none',
@@ -310,7 +329,7 @@ function finish() {
 }
 function dailyEnd(record) {
   const next = triesLeft() ? T.daily.left(triesLeft()) : T.daily.tomorrow(dailyOf(round.day + 1));
-  const how = chasing && game.score > target ? T.daily.passed : record ? T.daily.record : T.daily.best(state().best);
+  const how = chasing && game.score > target ? T.daily.passed : record ? T.record : T.daily.best(state().best);
   return `${how}${how.endsWith('!') ? '' : '.'} ${next}`;
 }
 
@@ -318,19 +337,19 @@ function dailyEnd(record) {
 function keepBest() {
   if (target && !cheered && game.score > target) {
     cheered = true;
-    toast(duel ? T.duel.ahead : chasing ? T.daily.passed : round ? T.daily.record : T.record);
+    toast(duel ? T.duel.ahead : chasing ? T.daily.passed : T.record);
     audio.play('record');
     renderer.celebrate();
   }
   // Points spent on an escape are gone from the record too.
   const now = Math.max(oldBest, game.score);
-  if (round) {
-    // A round that began before midnight does not count for the new day.
-    if (saved.daily?.day === round.day && now !== saved.daily.best) {
-      Object.assign(saved.daily, { best: now, level: game.level, easy: saved.easy });
-      save();
-    }
-  } else if (now !== saved[usualKey()]) {
+  // A round that began before midnight does not count for the new day.
+  const today = Math.max(oldToday, game.score);
+  if (round && saved.daily?.day === round.day && today !== saved.daily.best) {
+    Object.assign(saved.daily, { best: today, level: game.level, easy: saved.easy });
+    save();
+  }
+  if (now !== saved[usualKey()]) {
     saved[usualKey()] = now;
     save();
   }
@@ -376,6 +395,15 @@ function handle(e) {
     $('say').textContent = $('toast').textContent;
   }
   if (e.type === 'calm') toast(T.calm);
+  if (e.type === 'ice') {
+    toast(T.ice.ready(game.ice.need));
+    $('say').textContent = T.ice.held;
+  }
+  if (e.type === 'freeze') {
+    toast(T.ice.freeze);
+    $('say').textContent = T.ice.freeze;
+  }
+  if (e.type === 'thaw') toast(T.ice.thaw);
   if (e.type === 'flight') {
     audio.play(e.kind);
     if (e.kind === 'drone' || !met.has(e.kind)) toast(T.flight[e.kind]); // danger is announced every time
@@ -383,6 +411,7 @@ function handle(e) {
   }
   if (e.type === 'filmed') toast(T.filmed);
   if (e.type === 'gift') toast(T.gift);
+  if (e.type === 'carton') toast(T.bigCarton(e.eggs));
   if (e.type === 'level') toast(e.climbed ? T.climbed(e.floor + 1) : T.harder);
   if (e.type === 'over') finish();
 }
@@ -393,12 +422,14 @@ function put(id, text) {
   if (el.textContent !== String(text)) el.textContent = text;
 }
 function hud() {
+  // Score, carton and buttons stay on the side away from our building, also across the street.
+  document.documentElement.classList.toggle('flip', side.right !== !!game.across);
   put('score', game.score);
   put('floor', T.floor(game.rules.floor + 1, game.level));
   // The race to the friend's score or to the record, once there is one to beat.
   const beaten = target > 0 && game.score > target;
   $('race').hidden = !target;
-  const goal = chasing ? [T.daily.passed, T.daily.toFriend] : round ? [T.daily.record, T.toBest] : [T.record, T.toBest];
+  const goal = chasing ? [T.daily.passed, T.daily.toFriend] : [T.record, T.toBest];
   put('best', duel ? T.duel.toBeat(target - game.score) : beaten ? goal[0] : goal[1](target - game.score));
   $('race-bar').style.transform = `scaleX(${target ? Math.min(1, game.score / target) : 0})`;
   $('box').classList.toggle('gold', beaten);
@@ -408,8 +439,23 @@ function hud() {
   box.classList.toggle('free', game.free > 0);
   const label = game.free > 0 ? T.freeEggs : game.reload > 0 ? T.reloading : T.eggs(game.eggsLeft);
   if (box.getAttribute('aria-label') !== label) box.setAttribute('aria-label', label);
-  [...box.children].forEach((el, i) => el.classList.toggle('used', i >= game.eggsLeft));
+  box.classList.toggle('big', game.carton > RULES.eggs);
+  [...box.children].forEach((el, i) => {
+    el.hidden = i >= game.carton;
+    el.classList.toggle('used', i >= game.eggsLeft && i < game.carton);
+  });
   box.classList.toggle('loading', game.reload > 0);
+  // The run of direct hits toward an ice egg: one pip per hit, all blue when it is in the hand.
+  const run = $('streak');
+  run.hidden = !game.ice.on;
+  if (game.ice.on) {
+    const lit = game.ice.ready ? game.ice.need : game.ice.streak;
+    if (run.children.length !== game.ice.need) run.replaceChildren(...Array.from({ length: game.ice.need }, () => document.createElement('i')));
+    [...run.children].forEach((el, i) => el.classList.toggle('on', i < lit));
+    run.classList.toggle('ready', game.ice.ready);
+    const say = game.ice.ready ? T.ice.held : T.ice.streak(game.ice.streak, game.ice.need);
+    if (run.getAttribute('aria-label') !== say) run.setAttribute('aria-label', say);
+  }
   const special = $('btn-special');
   special.hidden = !game.special;
   if (game.special) {
@@ -443,11 +489,12 @@ function escapePanel() {
     const missing = way === 'heli' ? ways.heliMissing : ways.missing;
     b.disabled = missing > 0;
     const price = T.price(game.escapeCost + (way === 'heli' ? RULES.heliExtra : 0), missing);
-    if (b.dataset.price === price) continue;
-    b.dataset.price = price;
+    const name = way === 'heli' && game.across ? T.escape.home : T.escape[way]; // across the street it flies us home
+    if (b.dataset.price === price && b.dataset.name === name) continue;
+    Object.assign(b.dataset, { price, name });
     const small = document.createElement('small');
     small.textContent = price;
-    b.replaceChildren(T.escape[way], small);
+    b.replaceChildren(name, small);
   }
 }
 
@@ -472,7 +519,7 @@ function settings() {
   if (duel) $('dare-score').textContent = T.duel.dare(duel);
   for (const b of document.querySelectorAll('[data-solo]')) b.hidden = !duel;
   const score = best();
-  const lines = isDaily() ? friend() > score ? [T.daily.friend(friend())] : [score && T.daily.best(score), saved.days > 1 && T.daily.days(saved.days)] : [score && !duel && T.best(score)];
+  const lines = isDaily() ? friend() > score ? [T.daily.friend(friend())] : [score && T.best(score), state().best && T.daily.best(state().best), saved.days > 1 && T.daily.days(saved.days)] : [score && !duel && T.best(score)];
   $('start-best').textContent = lines.filter(Boolean).join(' · ');
   $('easy-hint').hidden = !saved.easy || isDaily(); // the day's surprise takes its place
   $('install-hint').hidden = true;
@@ -512,7 +559,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-for (let i = 0; i < RULES.eggs; i++) $('carton').append(document.createElement('i'));
+for (let i = 0; i < RULES.bigCarton.eggs; i++) $('carton').append(document.createElement('i'));
 $('btn-play').addEventListener('click', newRound);
 $('btn-again').addEventListener('click', newRound);
 $('btn-share').addEventListener('click', share);
@@ -589,6 +636,8 @@ stats.pageview();
 requestAnimationFrame(frame);
 
 // Lets automated checks on this machine read and drive the round.
+globalThis.__eggOops?.ready(); // up and running: no "did not start" report
+
 if (['localhost', '127.0.0.1'].includes(location.hostname)) {
   globalThis.__egg = {
     toScreen: renderer.toScreen,

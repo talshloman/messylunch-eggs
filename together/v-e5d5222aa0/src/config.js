@@ -42,6 +42,7 @@ export const WORLDS = Object.freeze({
 
 export const RULES = Object.freeze({
   eggs: 6,
+  bigCarton: { from: 3, eggs: 10 }, // from this level the street is full: a bigger carton
   reloadTime: 1.5,
   throwGap: 0.22,
   climbTime: 1.4,
@@ -66,6 +67,7 @@ export const RULES = Object.freeze({
   escapeStep: 50, // and this much more each time, so running never replaces aiming
   heliExtra: 50, // the helicopter costs a little more than a rope: everybody on the way to us is left behind
   heliTime: 2.6,
+  ice: { streak: 7, easy: 5, freeze: 5 }, // hits in a row without a miss earn an ice egg; it freezes the street for this many seconds
   gust: { from: 2, every: [25, 45], lasts: [7, 10], wind: [90, 160], ramp: 0.6 }, // strong winds now and then, from this level on
   // seconds of flight; the street turns around half way
 });
