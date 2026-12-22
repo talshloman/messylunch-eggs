@@ -1,6 +1,6 @@
 // The people: a small skeleton with knees and elbows, and the thrower.
 // Poses follow the game state; springs and followers make them move like bodies.
-import { PEOPLE, WORLD } from './config.js';
+import { PEOPLE, WORLD, HOP } from './config.js';
 import { INK, YOLK, WHITE, clamp, lerp, easeOut, easeInOut, follow, spring, joint } from './pen.js';
 import { HELI } from './heli.js';
 
@@ -20,6 +20,8 @@ function foot(u, reach, lift) {
 }
 
 export function createCast(c, pen, calm, sprites) {
+  let beach = false; // there the officers are lifeguards
+  const dress = (p) => (beach && p.type === 'police' ? 'guard' : p.type);
   let moods = new Map(); // how each body moves right now, by person id
   const BIG = 1.42; // the commander: the same skeleton, larger
   const hero = { arm: 0, sway: spring(180, 15), recoil: spring(240, 13), power: 0, duck: 0, thrown: 9, pop: 1 };
@@ -50,10 +52,12 @@ export function createCast(c, pen, calm, sprites) {
   // ---------- people ----------
   // eye: the nearest egg in the air, or null
   function person(p, g, dt, T, eye) {
+    beach = g.world === 'beach';
     if (p.type === 'dog') return dog(p, dt, T);
     const big = p.type === 'boss' ? BIG : 1;
     const rides = p.type === 'courier';
-    const H = rides ? 92 : PEOPLE[p.type].h / big;
+    const pogo = p.type === 'jumper';
+    const H = rides || pogo ? 92 : PEOPLE[p.type].h / big;
     const m = mood(p);
     const stunned = p.state === 'angry' && p.timer > 0;
     const run = p.state === 'flee' || (p.state === 'angry' && !stunned);
@@ -74,8 +78,9 @@ export function createCast(c, pen, calm, sprites) {
 
     const reach = run ? 25 : p.type === 'granny' ? 9 : 15;
     const u = p.walked / (reach * 4) + (p.look % 10) / 10;
-    const walk = moving && speed > 0 && !rides;
-    const bob = walk ? Math.abs(Math.cos(u * TAU)) * (run ? 5 : 2.2) : Math.sin(T * 2.2 + p.look) * 0.7;
+    const walk = moving && speed > 0 && !rides && !(pogo && p.state !== 'flee');
+    const up = p.up ?? 0;
+    const bob = pogo && !walk ? 0 : walk ? Math.abs(Math.cos(u * TAU)) * (run ? 5 : 2.2) : Math.sin(T * 2.2 + p.look) * 0.7;
 
     // Falling: both feet fly up, the body drops on its back, bounces, then gets up.
     let fall = 0;
@@ -91,10 +96,10 @@ export function createCast(c, pen, calm, sprites) {
     c.save();
     c.translate(p.x, 5 + lane);
     c.fillStyle = 'rgba(43,37,64,.11)'; // long shadow, away from the light
-    pen.ellipse(H * 0.36 + fall * 10, -2, lerp(H * 0.42, H * 0.5, fall) * (1 - air / 90), 5);
+    pen.ellipse(H * 0.36 + fall * 10, -2, lerp(H * 0.42, H * 0.5, fall) * (1 - air / 90) * (1 - up / 260), 5);
     c.fillStyle = 'rgba(43,37,64,.2)';
-    pen.ellipse(fall * 12 * -p.dir, 1, lerp(19, 40, fall) * (1 - air / 60), 4.5);
-    c.translate(0, -air - fall * 11);
+    pen.ellipse(fall * 12 * -p.dir, 1, lerp(19, 40, fall) * (1 - air / 60) * (1 - up / 260), 4.5);
+    c.translate(0, -up - air - fall * 11);
     if (big > 1) c.scale(big, big);
     const face = Math.abs(m.face) < 0.16 ? 0.16 * Math.sign(m.face || 1) : m.face;
     c.rotate(tilt * (1 - fall) * 0.6);
@@ -109,9 +114,14 @@ export function createCast(c, pen, calm, sprites) {
       scooter(p);
       c.translate(-3, -15);
     }
+    if (pogo && p.state !== 'flee') {
+      const press = up > 2 || calm.matches ? 0 : 7 * Math.sin(clamp(p.hop / HOP.rest) * Math.PI); // the spring gives, then throws
+      pogoSpring(press);
+      c.translate(0, -14 + press);
+    }
 
-    const legs = { walker: PANTS[p.look % PANTS.length], granny: '#8b6f9c', suit: '#353d58', police: '#1f3363', courier: '#3b4468', neighbor: '#5d7396', detective: '#5c4a38', boss: '#22264a' }[p.type];
-    const body = { walker: SHIRTS[p.look % SHIRTS.length], granny: '#b98ed0', suit: '#4d567a', police: '#2f63b8', courier: '#ff8a3c', neighbor: '#e2574c', detective: '#c49a62', boss: '#343a78' }[p.type];
+    const legs = { walker: PANTS[p.look % PANTS.length], granny: '#8b6f9c', suit: '#353d58', police: '#1f3363', courier: '#3b4468', jumper: '#3c6270', neighbor: '#5d7396', detective: '#5c4a38', boss: '#22264a', guard: SKINS[(p.look >> 1) % SKINS.length] }[dress(p)];
+    const body = { walker: SHIRTS[p.look % SHIRTS.length], granny: '#b98ed0', suit: '#4d567a', police: '#2f63b8', courier: '#ff8a3c', jumper: '#a4d233', neighbor: '#e2574c', detective: '#c49a62', boss: '#343a78', guard: '#ffd23f' }[dress(p)];
     const skin = SKINS[(p.look >> 1) % SKINS.length];
     const shoes = p.type === 'walker' || rides ? WHITE : INK;
     const hip = -H * 0.38;
@@ -120,6 +130,7 @@ export function createCast(c, pen, calm, sprites) {
     // legs
     const feet = [0, 0.5].map((half) => {
       if (walk) return foot(u + half, reach, run ? 17 : 8);
+      if (pogo) return [half ? 7 : 14, 0];
       if (fall) return [half ? 9 : -5, half ? Math.sin(m.slipT * 16) * 5 * fall - 6 : Math.cos(m.slipT * 14) * 5 * fall];
       return [half ? -6 : 6, 0];
     });
@@ -153,6 +164,7 @@ export function createCast(c, pen, calm, sprites) {
     else if (fall) [front, back] = [[17, neck - 14], [-18, neck - 8]];
     else if (p.state === 'aim') front = [-20, neck - 14 + Math.sin(T * 8) * 3]; // drawn back, ready to throw
     else if (p.state === 'whistle') front = [13, neck - 7];
+    else if (pogo) [front, back] = [[24, neck + 14], [12, neck + 14]];
     else if (rides) [front, back] = [[21, neck + 20], [19, neck + 21]];
     else if (p.shield) front = [17, neck + 24];
     else if (p.umbrella) front = [15, neck + 8];
@@ -175,7 +187,7 @@ export function createCast(c, pen, calm, sprites) {
     };
     arm(m.hb, -5);
 
-    const kind = p.type === 'walker' ? p.look % SHIRTS.length : '';
+    const kind = dress(p) === 'guard' ? 'guard' : p.type === 'walker' ? p.look % SHIRTS.length : '';
     sprites.draw(`torso${p.type}${kind}`, -24, neck - 6, 48, hip - neck + 32, (k, own) => torso(k, own, p, body, neck, hip));
     if (p.type !== 'granny') {
       c.save(); // the near leg goes over the shirt hem
@@ -188,12 +200,17 @@ export function createCast(c, pen, calm, sprites) {
     head(p, g, m, neck, skin, hair, T, eye, run || !!fall);
 
     if (p.state === 'call') pen.shape('#2c2c34', () => c.roundRect(m.hf[0] - 3, m.hf[1] - 11, 7, 16, 2), 1.6);
-    if (p.state === 'aim') pen.shape('#e8483f', () => c.arc(m.hf[0] - 3, m.hf[1] - 8, 9, 0, 7), 2.2);
-    if (p.state === 'whistle') pen.shape(YOLK, () => c.roundRect(m.hf[0] - 1, m.hf[1] - 5, 12, 7, 3), 2);
+    if (p.state === 'aim') sprites.tomato(m.hf[0] - 3, m.hf[1] - 8, 0.85);
+    if (p.state === 'whistle') pen.shape(YOLK, () => c.roundRect(m.hf[0] - 1, m.hf[1] - 5, 12, 7, 3), 2, false);
     if (p.type === 'detective' && p.state === 'walk') {
       const [x, y] = m.hb; // a folded newspaper under the arm
-      pen.shape('#f4f1e6', () => c.roundRect(x - 13, y - 14, 25, 11, 2), 2);
-      pen.line('#9a96a8', 1.4, () => { c.moveTo(x - 9, y - 10); c.lineTo(x + 7, y - 10); });
+      c.save();
+      c.translate(x, y);
+      sprites.draw('paper', -15, -16, 29, 15, (k, own) => {
+        own.shape('#f4f1e6', () => k.roundRect(-13, -14, 25, 11, 2), 2);
+        own.line('#9a96a8', 1.4, () => { k.moveTo(-9, -10); k.lineTo(7, -10); });
+      });
+      c.restore();
     }
     if (p.type === 'suit' && p.state === 'walk') {
       const [x, y] = m.hf;
@@ -206,6 +223,7 @@ export function createCast(c, pen, calm, sprites) {
       });
       c.restore();
     }
+    if (pogo && p.state !== 'flee') pogoPole(neck + 14);
     arm(m.hf, 6);
     if (p.shield) shield(m.hf[0] + 5, m.hf[1]);
     if (p.umbrella) umbrella(m.hf[0], m.hf[1], H, Math.sin(u * TAU * 2) * 0.03);
@@ -215,9 +233,42 @@ export function createCast(c, pen, calm, sprites) {
   }
 
   function shield(x, y) {
-    pen.shape('#9cc3e6', () => c.roundRect(x - 7, y - 34, 15, 62, 7), 2.6);
-    c.fillStyle = 'rgba(255,255,255,.55)';
-    c.fillRect(x - 3, y - 26, 3.5, 44);
+    c.save();
+    c.translate(x, y);
+    if (beach) { // a rescue board
+      sprites.draw('board', -11, -44, 23, 80, (k, own) => {
+        own.shape('#e8362f', () => k.ellipse(0, -4, 8.5, 37, 0, 0, 7), 2.6);
+        k.fillStyle = '#fff';
+        k.fillRect(-7, -14, 14, 6);
+        k.fillRect(-7, 0, 14, 6);
+      });
+      c.restore();
+      return;
+    }
+    sprites.draw('shield', -10, -37, 21, 68, (k, own) => {
+      own.shape('#9cc3e6', () => k.roundRect(-7, -34, 15, 62, 7), 2.6);
+      k.fillStyle = 'rgba(255,255,255,.55)';
+      k.fillRect(-3, -26, 3.5, 44);
+    });
+    c.restore();
+  }
+
+  // The spring and the pedals a jumper stands on, its foot on the pavement. press: how far it is squeezed
+  const POLE = 18;
+  function pogoSpring(press) {
+    pen.line(INK, 3, () => {
+      const step = (12 - press) / 4;
+      c.moveTo(POLE - 6, -12 + press);
+      for (let i = 1; i < 5; i++) c.lineTo(POLE + (i % 2 ? 6 : -6), -12 + press + i * step);
+    });
+    c.fillStyle = INK;
+    c.fillRect(POLE - 6, -2, 12, 5);
+    pen.line(INK, 7, () => { c.moveTo(0, -13 + press); c.lineTo(POLE + 9, -13 + press); });
+  }
+  // The pole and its handle, between the two hands.
+  function pogoPole(top) {
+    for (const [color, width] of [[INK, 9], ['#ff5f8f', 4.5]]) pen.line(color, width, () => { c.moveTo(POLE, top); c.lineTo(POLE, 0); });
+    for (const [color, width] of [[INK, 9], ['#ffd75e', 4.5]]) pen.line(color, width, () => { c.moveTo(POLE - 9, top); c.lineTo(POLE + 9, top); });
   }
 
   // Drawn around the rider, wheels on the road.
@@ -284,14 +335,16 @@ export function createCast(c, pen, calm, sprites) {
     leg(13, 0, '#a9713f');
     const wag = Math.sin(T * (run ? 24 : 13) + p.look) * 7;
     pen.limb([-20, -28, -28, -36, -31 + wag * 0.6, -45], coat, 5);
-    pen.shape(coat, () => c.roundRect(-23, -35, 45, 20, 10));
+    sprites.draw(`dog${coat}`, -26, -38, 51, 26, (k, own) => own.shape(coat, () => k.roundRect(-23, -35, 45, 20, 10)));
     leg(-16, 0, coat);
     leg(17, Math.PI, coat);
-    pen.shape('#e0334a', () => c.roundRect(13, -38, 7, 14, 3), 2); // collar
-    pen.shape(coat, () => c.ellipse(26, -42, 13, 11.5, 0, 0, 7));
-    pen.shape('#fff3e2', () => c.ellipse(37, -38, 8, 6, 0.1, 0, 7), 2.2);
-    c.fillStyle = INK;
-    pen.ellipse(43, -41, 3, 2.4);
+    sprites.draw(`doghead${coat}`, 10, -56, 40, 36, (k, own) => {
+      own.shape('#e0334a', () => k.roundRect(13, -38, 7, 14, 3), 2); // collar
+      own.shape(coat, () => k.ellipse(26, -42, 13, 11.5, 0, 0, 7));
+      own.shape('#fff3e2', () => k.ellipse(37, -38, 8, 6, 0.1, 0, 7), 2.2);
+      k.fillStyle = INK;
+      own.ellipse(43, -41, 3, 2.4);
+    });
     if (m.jump < 0.5 || p.state === 'flee') { // a full, happy mouth
       pen.shape(WHITE, () => c.ellipse(39, -31, 6, 4.6, 0, 0, 7), 1.8);
       c.fillStyle = YOLK;
@@ -301,7 +354,9 @@ export function createCast(c, pen, calm, sprites) {
     pen.circle(28, -45, 4);
     c.fillStyle = INK;
     pen.circle(29.4, -45.4 , 2.2);
-    pen.shape('#8a5a36', () => c.ellipse(18, -44, 5.5, 11, 0.25 + up * 0.5, 0, 7), 2.2);
+    c.translate(18, -44);
+    c.rotate(0.25 + up * 0.5);
+    sprites.draw('dogear', -8, -13, 16, 26, (k, own) => own.shape('#8a5a36', () => k.ellipse(0, 0, 5.5, 11, 0, 0, 7), 2.2));
     c.restore();
   }
 
@@ -311,7 +366,7 @@ export function createCast(c, pen, calm, sprites) {
     const neck = -(p.type === 'boss' ? PEOPLE.boss.h / BIG : PEOPLE[p.type].h) * 0.68;
     c.save();
     c.translate(x, y - neck + 2);
-    pen.shape({ police: '#2f63b8', detective: '#c49a62', boss: '#343a78' }[p.type] ?? '#4d567a', () => c.roundRect(-15, neck - 1, 30, 40, [11, 11, 0, 0]));
+    pen.shape({ police: '#2f63b8', detective: '#c49a62', boss: '#343a78', guard: '#ffd23f' }[dress(p)] ?? '#4d567a', () => c.roundRect(-15, neck - 1, 30, 40, [11, 11, 0, 0]));
     head(p, null, mood(p), neck, skin, 0, T, null, false);
     c.restore();
   }
@@ -343,7 +398,12 @@ export function createCast(c, pen, calm, sprites) {
       c.fillStyle = '#e0334a';
       pen.poly(4, neck + 3, 9, neck + 3, 7.5, neck + 20);
     }
-    if (p.type === 'police') {
+    if (dress(p) === 'guard') { // a yellow shirt, red shorts
+      c.fillStyle = '#e8362f';
+      c.fillRect(-16, hip - 7, 34, 20);
+      c.fillRect(2, neck + 8, 4, 12);
+      c.fillRect(-2, neck + 12, 12, 4);
+    } else if (p.type === 'police') {
       c.fillStyle = '#16203f';
       c.fillRect(-14, hip - 2, 30, 5);
       c.fillStyle = YOLK;
@@ -366,6 +426,11 @@ export function createCast(c, pen, calm, sprites) {
     if (p.type === 'courier') {
       c.fillStyle = '#fff';
       c.fillRect(-14, neck + 14, 30, 6);
+    }
+    if (p.type === 'jumper') { // a number on the shirt
+      c.fillStyle = '#fff';
+      c.fillRect(-14, neck + 11, 30, 5);
+      c.fillRect(-14, neck + 20, 30, 5);
     }
     if (p.type === 'neighbor') { // a cook's apron
       c.fillStyle = '#fff';
@@ -395,10 +460,10 @@ export function createCast(c, pen, calm, sprites) {
       c.save();
       c.translate(-13, y - 4);
       c.rotate(0.5 + hair * 0.06 + Math.sin(T * 7 + p.look) * 0.1);
-      pen.shape(tone, () => c.ellipse(-5, 5, 5, 11, 0.5, 0, 7), 2.2);
+      sprites.draw(`tail${tone}`, -16, -8, 22, 26, (k, own) => own.shape(tone, () => k.ellipse(-5, 5, 5, 11, 0.5, 0, 7), 2.2));
       c.restore();
     }
-    sprites.draw(`head${p.type}${p.look % 16}`, -24, y - 28, 52, 50, (k, own) => face(k, own, p, y, skin, tone));
+    sprites.draw(`head${dress(p)}${p.look % 16}`, -24, y - 28, 52, 50, (k, own) => face(k, own, p, y, skin, tone));
     expression(p, y, T, eye, shock);
   }
   // The part of a head that never changes.
@@ -406,7 +471,13 @@ export function createCast(c, pen, calm, sprites) {
     pen.shape(skin, () => c.ellipse(0, y, 16, 16.5, 0, 0, 7));
     c.fillStyle = 'rgba(240,96,90,.28)';
     pen.circle(9, y + 6, 3.6);
-    if (p.type === 'police') {
+    if (dress(p) === 'guard') { // a red cap
+      pen.shape('#e8362f', () => { c.arc(-1, y - 5, 16.5, Math.PI * 0.97, Math.PI * 1.97); c.closePath(); });
+      pen.shape('#c42a26', () => c.roundRect(6, y - 9, 19, 4.5, 2), 2);
+      c.fillStyle = '#fff';
+      c.fillRect(1, y - 18, 3.4, 9);
+      c.fillRect(-1.8, y - 15.2, 9, 3.4);
+    } else if (p.type === 'police') {
       pen.shape('#1f3363', () => c.roundRect(-17, y - 21, 33, 13, [11, 11, 3, 3]));
       pen.shape(INK, () => c.roundRect(5, y - 10, 19, 4, 2), 0);
       c.fillStyle = YOLK;
@@ -421,6 +492,11 @@ export function createCast(c, pen, calm, sprites) {
       pen.shape('#2aa39a', () => { c.arc(-1, y - 4, 17.5, Math.PI * 0.92, Math.PI * 1.95); c.closePath(); });
       c.fillStyle = '#fff';
       c.fillRect(-8, y - 20, 4, 12);
+    } else if (p.type === 'jumper') { // a helmet with a strap
+      pen.shape('#ff5f8f', () => { c.arc(-1, y - 4, 18, Math.PI * 0.95, Math.PI * 1.97); c.closePath(); });
+      c.fillStyle = '#fff';
+      for (const x of [-10, -2, 6]) c.fillRect(x, y - 19, 3.4, 11);
+      pen.line(INK, 2, () => { c.moveTo(-9, y - 3); c.lineTo(-3, y + 14); });
     } else if (p.type === 'detective') {
       pen.shape('#6b4d2c', () => c.roundRect(-13, y - 25, 25, 17, [9, 9, 2, 2]));
       c.fillStyle = INK;
@@ -593,7 +669,7 @@ export function createCast(c, pen, calm, sprites) {
     hero.thrown += dt;
     hero.power = follow(hero.power, aim ? 0.35 + aim.power * 0.65 : 0, 20, dt);
     hero.duck = follow(hero.duck, g.reload > 0 ? 1 : 0, g.reload > 0 ? 12 : 16, dt);
-    hero.pop = follow(hero.pop, g.eggsLeft > 0 && hero.thrown > 0.16 ? 1 : 0, 26, dt);
+    hero.pop = follow(hero.pop, g.eggsLeft > 0 && hero.thrown > 0.16 && !(g.stun > 0) ? 1 : 0, 26, dt);
     const recoil = hero.recoil.step(dt);
     const lean = hero.sway.step(dt, -hero.power * 0.24) + recoil * 0.5;
     const breath = Math.sin(T * 2.4) * 1.1;
@@ -606,29 +682,34 @@ export function createCast(c, pen, calm, sprites) {
     c.translate(0, -46);
     // far arm rests on the rail
     pen.limb([-12, -2, -18, 14, 4, 22 - hero.duck * 18], '#e3a97b', 9);
-    const shirt = () => c.roundRect(-20, -14 - breath, 41, 66, [16, 16, 8, 8]);
-    pen.shape('#fbfbf7', shirt);
     c.save();
-    c.beginPath();
-    shirt();
-    c.clip();
-    c.fillStyle = 'rgba(43,37,64,.1)';
-    c.fillRect(-22, -20, 15, 80);
-    c.fillStyle = '#f1b98d';
-    pen.ellipse(6, -14 - breath, 11, 9);
+    c.translate(0, -breath);
+    sprites.draw('myshirt', -23, -17, 47, 72, (k, own) => {
+      const shirt = () => k.roundRect(-20, -14, 41, 66, [16, 16, 8, 8]);
+      own.shape('#fbfbf7', shirt);
+      k.beginPath();
+      shirt();
+      k.clip();
+      k.fillStyle = 'rgba(43,37,64,.1)';
+      k.fillRect(-22, -20, 15, 80);
+      k.fillStyle = '#f1b98d';
+      own.ellipse(6, -14, 11, 9);
+    });
     c.restore();
 
     // head
     c.save();
     c.translate(0, -16 - breath);
     c.rotate(-lean * 0.55);
-    pen.shape('#f1b98d', () => c.ellipse(1, -19, 22, 22.5, 0, 0, 7));
-    c.fillStyle = 'rgba(240,96,90,.3)';
-    pen.circle(13, -11, 4.5);
-    pen.shape('#3b2314', () => {
-      c.arc(0, -23, 23, Math.PI * 0.9, Math.PI * 1.86);
-      c.quadraticCurveTo(6, -32, -22, -14);
-    }, 2.4);
+    sprites.draw('myhead', -26, -49, 52, 55, (k, own) => {
+      own.shape('#f1b98d', () => k.ellipse(1, -19, 22, 22.5, 0, 0, 7));
+      k.fillStyle = 'rgba(240,96,90,.3)';
+      own.circle(13, -11, 4.5);
+      own.shape('#3b2314', () => {
+        k.arc(0, -23, 23, Math.PI * 0.9, Math.PI * 1.86);
+        k.quadraticCurveTo(6, -32, -22, -14);
+      }, 2.4);
+    });
     const aimX = aim ? Math.cos(aim.angle) * 2 : eye ? 2 : 1.6;
     const aimY = aim ? -Math.sin(aim.angle) * 2 : eye ? clamp((-y - eye.y) / 160, -1.8, 2) : 0.6;
     eyes(8, -22, aimX, aimY, !aim && (T + 1) % 3.9 < 0.11, !!aim, false);
@@ -639,7 +720,8 @@ export function createCast(c, pen, calm, sprites) {
     pen.ellipse(-4, 0, 7, 3.6);
     pen.ellipse(6, 0, 7, 3.6);
     c.restore();
-    if (hero.thrown < 0.4) {
+    if (g.stun > 0) soot(T);
+    if (hero.thrown < 0.4 || g.stun > 0) {
       c.fillStyle = INK;
       pen.ellipse(11, -4, 4, 3.4);
     }
@@ -662,6 +744,21 @@ export function createCast(c, pen, calm, sprites) {
     c.restore();
   }
 
+  // Just breathed on by the dragon: soot on the face, and smoke from the hair.
+  function soot(T) {
+    sprites.draw('soot', -24, -46, 48, 48, (k, own) => {
+      k.fillStyle = 'rgba(43,37,64,.62)';
+      own.ellipse(-8, -13, 8, 5.5);
+      own.ellipse(10, -29, 7, 4.5);
+      own.ellipse(13, -9, 6, 4.5);
+    });
+    c.fillStyle = 'rgba(90,86,104,.75)';
+    for (let i = 0; i < 4; i++) {
+      const k = calm.matches ? 0.2 + i * 0.2 : (T * 0.9 + i / 4) % 1;
+      pen.circle(-12 + i * 8 + Math.sin(k * 6 + i) * 5, -50 - k * 38, 7 * Math.sin(Math.PI * Math.min(1, k + 0.12)) + 1);
+    }
+  }
+
   // A real hand at the end of the forearm (angle: the forearm's direction): palm, thumb
   // and four fingers. hold 1: they close around the egg; 0: open, the egg just left.
   const HAND = '#f1b98d';
@@ -671,7 +768,7 @@ export function createCast(c, pen, calm, sprites) {
     c.rotate(angle);
     const k = clamp(hold);
     pen.limb([1, -5, 7, -10 + k, 13 + k * 3, -11 + k * 2], HAND, 4); // thumb, behind the egg
-    pen.shape(HAND, () => c.ellipse(4, 0, 8, 7, 0, 0, 7), 2.3);
+    sprites.draw('palm', -7, -10, 22, 20, (k, own) => own.shape(HAND, () => k.ellipse(4, 0, 8, 7, 0, 0, 7), 2.3));
     if (k > 0.05) {
       c.save();
       c.translate(19, 0);
@@ -681,7 +778,7 @@ export function createCast(c, pen, calm, sprites) {
         c.fillStyle = 'rgba(255,255,255,.8)';
         pen.ellipse(-2.5 * k, -4 * k, 2.2 * k, 3.5 * k);
       } else if (held) pen.shape(held, () => c.arc(0, 0, 10.5 * k, 0, 7), 2.3);
-      else pen.egg(0, 0, Math.PI / 2, 1, k);
+      else sprites.egg(0, 0, Math.PI / 2, 1, k);
       c.restore();
     }
     // fingers: knuckle, middle joint, tip. Closed they wrap over the egg's near side.

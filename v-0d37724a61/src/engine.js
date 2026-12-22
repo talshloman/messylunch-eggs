@@ -1,5 +1,5 @@
 // Game rules only: no DOM, no drawing, no clock. Same seed + same inputs = same game.
-import { WORLD, WORLDS, RULES, PEOPLE, AIR, SPECIALS, GUESTS, BOSS, rulesFor } from './config.js';
+import { WORLD, WORLDS, RULES, PEOPLE, AIR, SPECIALS, GUESTS, BOSS, HOP, DRAGON, WAVE, GUARD, rulesFor } from './config.js';
 import { offer, cartonOf, reloadTime, stairsTime, callTime, slipTime, priceOf, doubled } from './cards.js';
 import { airY, touchesAir, nextFlight, flightGap, makeFlight, follow, glide, tickDrone, popped, giveEggs, spill } from './air.js';
 
@@ -30,10 +30,11 @@ export function createGame(seed = 1, world = 'street', twist = null, cupboard = 
     airRand: random(seed ^ 0x5bd1e995), // flights: also the same for both sides of a duel
     rand: random(seed), // whatever depends on the player: calls, officers
     gustRand: random(seed ^ 0x2c1b3c6d), // strong winds: the same for both sides of a duel
+    seaRand: random(seed ^ 0x1f7b9e35), // waves: the same too
     time: 0,
     level: 1,
     twist,
-    rules: rulesFor(1, twist),
+    rules: rulesFor(1, twist, WORLDS[world] ? world : 'street'),
     score: 0,
     levelHits: 0,
     carton: RULES.eggs, // eggs in a full carton; bigger from RULES.bigCarton.from
@@ -48,6 +49,8 @@ export function createGame(seed = 1, world = 'street', twist = null, cupboard = 
     across: false, // we are in the building across: the street is seen from the other side
     gusts: !!heli && !twist, // strong winds now and then; the daily street has its own weather
     gust: { max: 0, t: 0, length: 0, in: 0 }, // the wind blowing now: max, seconds into it, how long
+    wave: world === 'beach' ? { in: WAVE.first, warn: 0, t: 0, dir: 0 } : null, // seconds to the next, then of warning, then into it; which way it carries
+    rush: 0, // seconds the lifeguards keep running after a whistle
     escapeCost: RULES.escapeCost,
     spawnIn: 0.4,
     patrolIn: 0,
@@ -73,11 +76,12 @@ export function createGame(seed = 1, world = 'street', twist = null, cupboard = 
     known: {}, // newcomers already announced
     bossIn: 0, // seconds until the commander comes
     beaten: false, // the commander of this level
-    shots: [], // tomatoes on their way to our balcony: { x, y, tx, ty, t, time, floor }
+    shots: [], // tomatoes and fire on their way to our balcony: { x, y, tx, ty, t, time, floor, kind }
+    stun: 0, // seconds without throwing, after the dragon's fire
     events: [], // the caller drains this every frame
     over: null,
     nextId: 1,
-    stats: { thrown: 0, hits: 0, blocked: 0, calls: 0, callsStopped: 0, police: 0, tricks: 0, escapes: 0, helis: 0, ices: 0, bosses: 0, soaked: 0, bestStreak: 0, drones: 0, planes: 0, farthest: 0, specials: 0 },
+    stats: { thrown: 0, hits: 0, blocked: 0, calls: 0, callsStopped: 0, police: 0, tricks: 0, escapes: 0, helis: 0, ices: 0, bosses: 0, soaked: 0, burned: 0, dragons: 0, gulls: 0, hushes: 0, bestStreak: 0, drones: 0, planes: 0, farthest: 0, specials: 0 },
   };
   for (const [x, dir] of [[620, -1], [880, 1]]) addPerson(g, 'walker', x, dir, passerBy(g));
   return g;
@@ -166,6 +170,7 @@ function cross(g) {
     }
   }
   for (const patch of g.glue) patch.x = WORLD.across - patch.x;
+  if (g.wave) g.wave.dir = -g.wave.dir;
   g.gust.max = -g.gust.max; // the same wind, seen from the other side
   if (g.twist?.wind) g.twist = { ...g.twist, wind: -g.twist.wind };
   emit(g, 'cross', { across: g.across });
@@ -213,6 +218,40 @@ function gusts(g, dt) {
   g.gust = { max, t: 0, length: between(...G.lasts), in: 0 };
   emit(g, 'gust', { wind: max });
 }
+
+// ---------- the sea ----------
+// How fast the wave carries people right now, along the street.
+export function currentOf(g) {
+  return g.wave?.t > 0 ? g.wave.dir * WAVE.push * Math.sin((Math.PI * g.wave.t) / WAVE.time) : 0;
+}
+function sea(g, dt) {
+  const w = g.wave;
+  if (!w) return;
+  if (w.t > 0) {
+    w.t += dt;
+    if (w.t >= WAVE.time) {
+      const [a, b] = WAVE.every;
+      Object.assign(w, { t: 0, in: a + (b - a) * g.seaRand() });
+    }
+  } else if (w.warn > 0) {
+    if ((w.warn -= dt) > 0) return;
+    w.warn = 0;
+    w.t = dt;
+    g.glue = []; // washed away
+    emit(g, 'wave', { dir: w.dir });
+  } else if ((w.in -= dt) <= 0) {
+    Object.assign(w, { warn: WAVE.warn, dir: g.seaRand() < 0.5 ? -1 : 1 });
+    emit(g, 'swell', { dir: w.dir });
+  }
+}
+// Whoever stands on the sand goes with the water: never through our door, never off the picture.
+function carry(g, p, dt) {
+  const v = currentOf(g);
+  if (!v || p.up > 25 || ['inside', 'search', 'flee'].includes(p.state)) return;
+  const x = p.x + v * (p.type === 'boss' ? 0.4 : 1) * dt;
+  if (v < 0 ? x > WORLD.doorX + 90 : x < viewWidth(g) - 40) p.x = x;
+}
+
 // The same, leaning into the wind of the day. time: seconds until the egg gets there
 export function aimFor(g, dx, dy, power) {
   let angle = null;
@@ -269,7 +308,7 @@ export function addPerson(g, type, x, dir, rand = g.rand) {
     type,
     x,
     dir,
-    speed: def.speed * g.rules.speed * (type === 'police' ? 1 : 0.8 + rand() * 0.4),
+    speed: def.speed * g.rules.speed * (type === 'police' ? g.rules.policeSpeed ?? 1 : 0.8 + rand() * 0.4),
     state: 'walk',
     timer: 0,
     hits: 0,
@@ -279,7 +318,9 @@ export function addPerson(g, type, x, dir, rand = g.rand) {
     walked: 0,
   };
   if (type === 'police' && g.heli && rand() < (g.rules.shields ?? 0)) p.shield = true;
+  if (type === 'police' && g.wave) p.rest = GUARD.first + rand() * GUARD.every;
   if (type === 'neighbor') p.rest = 1.5;
+  if (type === 'jumper') Object.assign(p, { hop: rand() * HOP.rest, up: 0 });
   if (type === 'boss') Object.assign(p, { need: BOSS.hits + BOSS.more * g.rules.boss, rest: BOSS.whistle.every, shield: g.rules.boss > 1, speed: bossSpeed(g, { hits: 0 }) });
   g.people.push(p);
   return p;
@@ -289,7 +330,7 @@ export function addPerson(g, type, x, dir, rand = g.rand) {
 export function throwEgg(g, angle, power) {
   const special = g.armed && g.specialsLeft > 0;
   const ice = !special && g.ice.ready;
-  if (g.over || g.offer || g.climb > 0 || g.gap > 0 || (!special && !ice && (g.reload > 0 || g.eggsLeft <= 0))) return false;
+  if (g.over || g.offer || g.stun > 0 || g.climb > 0 || g.gap > 0 || (!special && !ice && (g.reload > 0 || g.eggsLeft <= 0))) return false;
   const from = hand(g);
   const v = throwSpeed(power);
   g.eggs.push({ x: from.x, y: from.y, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, age: 0, kind: special ? g.cupboard[0] : ice ? 'ice' : 'egg' });
@@ -344,6 +385,7 @@ export function step(g, dt) {
   g.time += dt;
   g.gap = Math.max(0, g.gap - dt);
   g.free = Math.max(0, g.free - dt);
+  g.stun = Math.max(0, g.stun - dt);
   if (g.reload > 0) {
     g.reload -= dt;
     if (g.reload <= 0) {
@@ -362,6 +404,8 @@ export function step(g, dt) {
   } else {
     spawn(g, dt);
     flights(g, dt);
+    sea(g, dt);
+    g.rush = Math.max(0, g.rush - dt);
   }
   for (const e of g.eggs) moveEgg(g, e, dt);
   g.eggs = g.eggs.filter((e) => !e.gone);
@@ -371,6 +415,7 @@ export function step(g, dt) {
   g.glue = g.glue.filter((patch) => patch.t > 0);
   for (const p of g.people) {
     movePerson(g, p, dt);
+    carry(g, p, dt);
     if (g.over) return;
   }
   const edge = (g.climb > 0 ? Math.max(...WORLD.viewW) : viewWidth(g)) + 160; // nobody vanishes while the view moves
@@ -389,7 +434,7 @@ function spawn(g, dt) {
   if (g.spawnIn <= 0) {
     const rand = passerBy(g);
     g.spawnIn = r.spawnEvery * (0.6 + rand() * 0.8);
-    if (g.people.filter((p) => p.type !== 'police').length < RULES.maxPeople + (g.twist?.people ?? 0)) {
+    if (g.people.filter((p) => p.type !== 'police').length < (r.maxPeople ?? RULES.maxPeople) + (g.twist?.people ?? 0)) {
       const roll = rand();
       let type = roll < r.mix.granny ? 'granny' : roll < r.mix.granny + r.mix.suit ? 'suit' : 'walker';
       let fromRight = rand() < 0.6;
@@ -446,8 +491,8 @@ function newcomer(g, roll) {
 
 // ---------- in the air ----------
 export function launch(g, type) {
-  // A drone arrives like the officers do: from the far end.
-  const dir = type === 'drone' || g.airRand() < 0.5 ? -1 : 1;
+  // A drone and a dragon arrive like the officers do: from the far end.
+  const dir = type === 'drone' || type === 'dragon' || g.airRand() < 0.5 ? -1 : 1;
   const lead = makeFlight(type, { id: g.nextId++, dir, x: dir < 0 ? viewWidth(g) + 80 : -80, handY: hand(g).y, air: g.rules.air, rand: g.airRand });
   const group = [lead];
   const n = type === 'bird' ? 1 + Math.floor(g.airRand() * Math.min(3, g.level - 1)) : 1;
@@ -472,20 +517,41 @@ function flights(g, dt) {
   for (const a of g.air) {
     glide(a, dt);
     follow(a, hand(g).y, dt);
-    if (!tickDrone(a, a.x <= WORLD.droneX)) continue;
+    const was = a.state;
+    const acted = tickDrone(a, a.x <= (a.type === 'dragon' ? DRAGON.x : WORLD.droneX));
+    if (a.type === 'dragon') {
+      if (was === 'fly' && a.state === 'film') emit(g, 'inhale');
+      if (acted) breathe(g, a);
+      continue;
+    }
+    if (!acted) continue;
     for (let i = 0; i < g.rules.air.officers; i++) sendPolice(g, 0.4 + i * 1.3);
     emit(g, 'filmed');
   }
   g.air = g.air.filter((a) => a.x > -320 && a.x < Math.max(...WORLD.viewW) + 320 && a.y < 900);
 }
 
+// The dragon's fire flies to the balcony we are on now: on another floor by then, it misses.
+function breathe(g, a) {
+  const to = hand(g);
+  g.shots.push({ kind: 'fire', x: a.x - 48, y: airY(a) - 4, tx: to.x - 20, ty: to.y, t: 0, time: DRAGON.flight, floor: g.rules.floor });
+  emit(g, 'fire');
+}
+
 function pop(g, a, e) {
   const won = award(g, a, e, AIR[a.type].points);
-  emit(g, 'pop', { kind: a.type, x: a.x, y: airY(a), from: a.dir, ...won });
+  const stays = a.type === 'dragon' && (a.hits = (a.hits ?? 0) + 1) < DRAGON.hits + (g.level >= DRAGON.tough ? 1 : 0);
+  emit(g, 'pop', { kind: a.type, x: a.x, y: airY(a), from: a.dir, stays, ...won });
+  if (stays) return checkLevel(g);
   popped(a);
   if (a.type === 'drone') {
     g.air = g.air.filter((o) => o !== a);
     g.stats.drones += 1;
+  }
+  if (a.type === 'dragon') g.stats.dragons += 1;
+  if (a.type === 'gull') {
+    g.stats.gulls += 1;
+    if (a.full) g.eggs.push({ x: a.x, y: airY(a) - AIR.gull.ry - 16, vx: 0, vy: -20, age: 0, gift: true }); // it drops ours on whoever is below
   }
   if (a.type === 'plane') {
     giveEggs(g);
@@ -498,7 +564,7 @@ function pop(g, a, e) {
 
 function sendPolice(g, delay) {
   const active = g.people.filter((p) => p.type === 'police' && p.state !== 'flee' && p.state !== 'leave').length;
-  if (active + g.policeIn.length < (g.rules.maxPolice ?? RULES.maxPolice)) g.policeIn.push(delay);
+  if (active + g.policeIn.length < RULES.maxPolice) g.policeIn.push(delay);
 }
 
 function moveEgg(g, e, dt) {
@@ -527,6 +593,14 @@ function moveEgg(g, e, dt) {
       e.vy = Math.max(170, -e.vy * RULES.bounce);
       e.vx *= 0.75;
       continue;
+    }
+    const gull = (e.kind ?? 'egg') === 'egg' && !e.gift && g.air.find((a) => a.type === 'gull' && !a.full && a.state === 'fly' && Math.hypot(a.x - e.x, airY(a) - e.y) < AIR.gull.reach);
+    if (gull) { // caught, not missed: the run of hits goes on
+      e.gone = true;
+      gull.full = true;
+      gull.speed *= 0.65;
+      emit(g, 'snatch', { x: gull.x, y: airY(gull) });
+      return;
     }
     const flyer = g.air.find((a) => touchesAir(e, a));
     if (flyer) {
@@ -605,7 +679,8 @@ function touches(e, p) {
   const r = WORLD.eggRadius;
   const top = def.h + (p.umbrella ? 34 : 0);
   const half = def.w / 2 + (p.umbrella && e.y > def.h * 0.8 ? 16 : 0);
-  return e.y - r <= top && Math.abs(e.x - p.x) <= half + r;
+  const up = p.up ?? 0; // in the air on a pogo stick
+  return e.y + r >= up && e.y - r <= top + up && Math.abs(e.x - p.x) <= half + r;
 }
 
 function award(g, p, e, base) {
@@ -624,7 +699,7 @@ function award(g, p, e, base) {
 
 function hit(g, p, e) {
   const def = PEOPLE[p.type];
-  const at = { x: p.x, y: e.y, who: p.type, id: p.id, from: Math.sign(e.vx) || 1, trick: !!e.bounced, kind: e.kind ?? 'egg' };
+  const at = { x: p.x, y: e.y, who: p.type, id: p.id, from: Math.sign(e.vx) || 1, trick: !!e.bounced, kind: e.kind ?? 'egg', up: p.up ?? 0 };
   if (p.umbrella && e.kind !== 'tomato') { // a tomato goes straight through
     p.umbrella = false;
     if (!e.gift) g.stats.blocked += 1;
@@ -649,6 +724,10 @@ function hit(g, p, e) {
   if (e.kind === 'sticky') stick(g, p);
   if (p.type === 'police') {
     const last = p.hits >= def.hits;
+    if (p.state === 'whistle') {
+      g.stats.hushes += 1;
+      emit(g, 'unguarded', { x: p.x });
+    }
     const won = award(g, p, e, last ? def.lastPoints : def.points);
     if (last) {
       flee(p);
@@ -749,14 +828,29 @@ function out(g, p) {
   p.speed = p.type === 'boss' ? bossSpeed(g, p) * 2 : PEOPLE[p.type].speed * g.rules.speed;
 }
 
-// ---------- the neighbour's tomatoes ----------
+// ---------- the pogo stick ----------
+// How high, and how far along its way, a jumper is t seconds from now.
+export function hopAt(p, t) {
+  const whole = HOP.rest + HOP.air;
+  const air = (u) => Math.floor(u / whole) * HOP.air + Math.max(0, (u % whole) - HOP.rest); // seconds in the air until u
+  const k = Math.max(0, ((p.hop + t) % whole) - HOP.rest) / HOP.air;
+  return { up: 4 * HOP.high * k * (1 - k), dx: (p.dir * p.speed * (air(p.hop + t) - air(p.hop)) * whole) / HOP.air };
+}
+
+// ---------- the neighbour's tomatoes, the dragon's fire ----------
 function shots(g, dt) {
   for (const s of g.shots) {
     s.t += dt;
     if (s.t < s.time) continue;
     s.gone = true;
     if (g.climb > 0 || s.floor !== g.rules.floor) {
-      emit(g, 'dodged');
+      emit(g, 'dodged', { fire: s.kind === 'fire' });
+      continue;
+    }
+    if (s.kind === 'fire') {
+      g.stats.burned += 1;
+      g.stun = DRAGON.stun;
+      emit(g, 'burned', { x: s.tx, y: s.ty });
       continue;
     }
     g.stats.soaked += 1;
@@ -833,6 +927,10 @@ function movePerson(g, p, dt) {
     p.timer -= dt;
     if (p.timer > 0) return;
     p.state = 'walk';
+    if (p.type === 'police') {
+      g.rush = GUARD.run;
+      return emit(g, 'rush');
+    }
     for (let i = 0; i < Math.min(3, g.rules.boss); i++) sendPolice(g, 0.4 + i * 1.3);
     emit(g, 'whistled');
     return;
@@ -867,8 +965,24 @@ function movePerson(g, p, dt) {
     emit(g, 'whistle', { x: p.x });
     return;
   }
-  p.x += p.dir * p.speed * dt;
-  p.walked += p.speed * dt;
+  if (p.type === 'police' && g.wave && p.state === 'walk' && g.level >= GUARD.from && !(p.rest > 0) && !(g.rush > 0) && inView && g.climb <= 0 && !g.people.some((q) => q.state === 'whistle')) {
+    p.state = 'whistle';
+    p.timer = GUARD.time;
+    p.rest = GUARD.every + GUARD.time;
+    emit(g, 'guard', { x: p.x });
+    return;
+  }
+  if (p.type === 'jumper' && p.state === 'walk') {
+    const { up, dx } = hopAt(p, dt);
+    p.x += dx;
+    p.up = up;
+    p.hop = (p.hop + dt) % (HOP.rest + HOP.air);
+    return;
+  }
+  if (p.up) p.up = Math.max(0, p.up - 420 * dt); // hit in the air: comes down running
+  const pace = p.speed * (g.rush > 0 && p.type === 'police' && p.state === 'walk' ? GUARD.pace : 1);
+  p.x += p.dir * pace * dt;
+  p.walked += pace * dt;
   if (p.type === 'boss' && p.state === 'leave' && p.x >= BOSS.turn) {
     p.state = 'walk';
     p.dir = -1;
@@ -908,7 +1022,7 @@ function checkLevel(g) {
   const before = g.rules.floor;
   g.level += 1;
   g.levelHits = 0;
-  g.rules = { ...rulesFor(g.level, g.twist), floor: before };
+  g.rules = { ...rulesFor(g.level, g.twist, g.world), floor: before };
   g.beaten = false;
   g.bossIn = bossLevel(g) ? BOSS.delay : 0;
   g.next = (g.heli && GUESTS.find((k) => k.from === g.level)?.type) || null;
@@ -922,7 +1036,7 @@ function checkLevel(g) {
   const { fresh } = g.rules.air; // a new kind shows itself first, once the climb is over
   if (fresh) {
     g.airIn = 4 + g.rules.air.every;
-    g.airFirst = { type: fresh, in: 3 };
+    g.airFirst = { type: fresh, in: fresh === 'dragon' ? 8 : 3 }; // after the courier of the same level was announced
   }
   if (g.rules.patrolEvery && !g.patrolIn) g.patrolIn = g.rules.patrolEvery;
   const climbed = before < WORLD.handY.length - 1; // one floor up from wherever we are

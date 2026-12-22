@@ -5,6 +5,7 @@ import { random } from './engine.js';
 
 export const TRIES = 3;
 const FIRST = Date.UTC(2026, 11, 16) / 864e5; // street number 1
+const BEACH = Date.UTC(2026, 11, 25) / 864e5; // from this day the beach takes its turn; earlier streets stay as they were
 const NAMES = Object.keys(TWISTS);
 
 // The player's own calendar day, as a number that grows by one each day.
@@ -31,7 +32,8 @@ export function dailyOf(day) {
   const seed = Math.imul(day ^ 0x2f6e2b1, 0x9e3779b1) >>> 0;
   const name = twistOf(day);
   const rand = random(seed ^ 0x51ed270b);
-  const world = rand() < 0.5 ? 'street' : 'market';
+  const place = rand();
+  const world = day < BEACH ? (place < 0.5 ? 'street' : 'market') : ['street', 'market', 'beach'][Math.floor(place * 3)];
   const twist = { ...TWISTS[name], name };
   if (twist.wind && rand() < 0.5) twist.wind = -twist.wind;
   return { day, number: Math.max(1, day - FIRST + 1), seed, world, twist };

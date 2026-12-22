@@ -5,11 +5,14 @@ import { INK, YOLK, clamp, spring } from './pen.js';
 const SKY = {
   street: ['#4fb8de', '#a9def0', '#e6f7ee'],
   market: ['#f7a35c', '#ffd08a', '#fff0cf'],
+  beach: ['#2fa9e0', '#8fdcf4', '#fdf1d2'],
 };
 const FAR = {
   street: { wall: '#a6d4dd', light: '#c6e7e8', roof: '#8fc2cc', haze: '#bfe3e6' },
   market: { wall: '#e7bd84', light: '#f8dcab', roof: '#d3a267', haze: '#f3d3a0' },
 };
+const SHADES = [['#ff5f6d', '#fff6e6'], ['#f2a11f', '#fff6e6'], ['#2aa39a', '#fff6e6'], ['#6a55b0', '#fff6e6']];
+const HORIZON = 150; // where the sea meets the sky
 const BLOCKS = [[330, 150, 190], [500, 120, 270], [640, 170, 165], [830, 130, 240], [980, 180, 180], [1180, 130, 290], [1330, 170, 200], [1520, 150, 250], [1690, 180, 175]];
 // The pavement is a floor that goes back: its joints run toward one far point.
 export const PAVE = { back: -26, front: 21, vx: 700, vy: -420 };
@@ -18,10 +21,10 @@ const CLOTH = [['#e8483f', '#fff6e6'], ['#1f8a8c', '#fff6e6'], ['#f2a11f', '#fff
 const FRUIT = [['#e8483f', '#f7932c', '#8bbf3f'], ['#f7c331', '#7d4fa0', '#e8483f'], ['#8bbf3f', '#f7932c', '#f7c331'], ['#7d4fa0', '#8bbf3f', '#e8483f']];
 
 export function createScenery(c, pen, sprites) {
-  const dents = WORLDS.market.awnings.map(() => ({ s: spring(190, 9), x: 0 }));
+  const dents = [0, 1, 2, 3].map(() => ({ s: spring(190, 9), x: 0 }));
 
-  function dent(x, strength) {
-    const i = WORLDS.market.awnings.findIndex((a) => x >= a.x0 && x <= a.x1);
+  function dent(world, x, strength) {
+    const i = WORLDS[world].awnings.findIndex((a) => x >= a.x0 && x <= a.x1);
     if (i < 0) return;
     dents[i].x = x;
     dents[i].s.v = strength;
@@ -59,6 +62,7 @@ export function createScenery(c, pen, sprites) {
   // Depth: the farther a layer, the less it moves when the camera pulls back or follows an egg.
   // look: how far the eye has wandered down the street, in world units.
   function backdrop(world, view, T, look = 0) {
+    if (world === 'beach') return ocean(view, T, look);
     const col = FAR[world];
     const slide = (view - WORLD.viewW[0]) * 0.05;
     c.save();
@@ -75,12 +79,211 @@ export function createScenery(c, pen, sprites) {
   }
   // Trees stand at the back of the pavement, behind the people.
   function trees(world, T, look = 0, wind = 0) {
+    if (world === 'beach') {
+      c.save();
+      c.translate(-look * 0.04, PAVE.back + 6);
+      hut();
+      for (const x of [345, 1290]) palm(x, T, wind);
+      c.restore();
+    }
     if (world !== 'street') return;
     c.save();
     c.translate(-look * 0.04, PAVE.back + 6);
     for (const x of [440, 790, 1130, 1470]) tree(x, T, wind);
     c.restore();
   }
+  // ---------- the beach ----------
+  function ocean(view, T, look) {
+    const water = c.createLinearGradient(0, -HORIZON, 0, 0);
+    water.addColorStop(0, '#1f86c4');
+    water.addColorStop(0.55, '#35b1d3');
+    water.addColorStop(1, '#8fe3dc');
+    c.save();
+    c.translate(-look * 0.03, 0);
+    sprites.draw('cape', 640, -HORIZON - 62, 700, 66, (k) => { // the town at the end of the bay
+      k.fillStyle = '#a9d9e4';
+      k.beginPath();
+      k.moveTo(640, -HORIZON + 2);
+      k.quadraticCurveTo(800, -HORIZON - 26, 960, -HORIZON - 16);
+      k.quadraticCurveTo(1180, -HORIZON - 22, 1330, -HORIZON + 2);
+      k.fill();
+      k.fillStyle = '#c4e8ec';
+      for (let x = 780; x < 1230; x += 27) k.fillRect(x, -HORIZON - 18 - ((x * 7) % 34), 19, 30 + ((x * 7) % 34));
+    });
+    c.restore();
+    c.fillStyle = water;
+    c.fillRect(-60, -HORIZON, 3000, HORIZON);
+    for (const [x0, y, size, v] of [[520, -HORIZON + 9, 0.7, 5], [1250, -HORIZON + 26, 1.05, -8]]) { // sailing boats
+      const span = view + 500;
+      const x = ((((x0 + T * v) % span) + span) % span) - 60 - look * 0.05;
+      c.save();
+      c.translate(x, y + Math.sin(T * 1.6 + x0) * 1.5);
+      c.scale(size, size);
+      c.rotate(Math.sin(T * 1.2 + x0) * 0.04);
+      sprites.draw('boat', -30, -62, 62, 70, (k, own) => {
+        own.shape('#fffdf6', () => { k.moveTo(-1, -58); k.lineTo(-1, -8); k.lineTo(-24, -8); k.closePath(); }, 2);
+        own.shape('#ff8f6b', () => { k.moveTo(3, -50); k.lineTo(3, -8); k.lineTo(24, -8); k.closePath(); }, 2);
+        own.shape('#e9f3f6', () => { k.moveTo(-27, -5); k.lineTo(28, -5); k.lineTo(19, 6); k.lineTo(-19, 6); k.closePath(); }, 2);
+      });
+      c.restore();
+    }
+    c.fillStyle = 'rgba(255,255,255,.5)'; // the light on small waves: nearer rows are longer and quicker
+    for (let row = 0; row < 5; row++) {
+      const y = -HORIZON + 22 + row * row * 5 + row * 6;
+      for (let x = (row * 71) % 130; x < view + 200; x += 150 + row * 14) pen.ellipse(x - look * (0.05 + row * 0.01) + Math.sin(T * (0.7 + row * 0.15) + x) * 12, y, 13 + row * 7, 1.3 + row * 0.35);
+    }
+  }
+  // The edge of the water at the back of the sand, breathing. When a wave is on its way it swells;
+  // then the water covers the sand. k: 0 calm .. 1 all wet; swell: 0..1; way: where it carries people.
+  function shore(view, T, k, swell, way) {
+    const { back, front } = PAVE;
+    const edge = (x) => back + 2 + Math.sin(T * 1.3 + x * 0.013) * 2.4 + k * (front - back - 1) + Math.sin(x * 0.03 + T * 3) * 3 * k;
+    const path = (lift) => {
+      c.beginPath();
+      c.moveTo(-60, back - 8 - swell * 22);
+      for (let x = -60; x <= view + 80; x += 34) c.lineTo(x, edge(x) + lift);
+      c.lineTo(view + 80, back - 8 - swell * 22);
+      c.closePath();
+      c.fill();
+    };
+    c.fillStyle = 'rgba(196,160,104,.55)'; // wet sand in front of it
+    path(5);
+    c.fillStyle = '#fff';
+    path(1.5);
+    c.fillStyle = '#7bd8dc';
+    path(-3);
+    if (swell > 0.02) { // the wall of water behind
+      c.fillStyle = '#35b1d3';
+      c.fillRect(-60, back - 8 - swell * 26, view + 140, swell * 26);
+      c.fillStyle = '#fff';
+      for (let x = -50; x < view + 80; x += 30) pen.ellipse(x + Math.sin(T * 5 + x) * 3, back - 8 - swell * 26, 19, 3 + swell * 5);
+    }
+    if (k > 0.25) { // foam runs the way the water pulls
+      c.fillStyle = 'rgba(255,255,255,.85)';
+      for (let i = 0; i < 26; i++) {
+        const x = ((((i * 97 + T * way * 210) % (view + 160)) + view + 160) % (view + 160)) - 60;
+        const y = back + 6 + ((i * 29) % 36) * k;
+        pen.ellipse(x, y, 17 + (i % 3) * 7, 1.8);
+        pen.ellipse(x + way * 13, y - 2, 7, 2.6);
+      }
+    }
+  }
+  // In front of the feet, so everybody stands in the water and not on it.
+  function splashes(view, T, k, people) {
+    if (k < 0.25) return;
+    c.fillStyle = '#fff';
+    for (const p of people) {
+      if (p.up > 25 || p.x < WORLD.doorX) continue;
+      const y = 8 + (p.look % 4) * 3.4;
+      for (let i = -2; i <= 2; i++) pen.ellipse(p.x + i * 11, y - 3 + Math.sin(T * 13 + i * 2 + p.id) * 3, 9, 5 * k);
+    }
+  }
+  function palm(x, T, wind) {
+    const sway = Math.sin(T * 0.9 + x) * 4 + (wind / 160) * 14;
+    c.fillStyle = 'rgba(43,37,64,.15)';
+    pen.ellipse(x + 44, 3, 58, 6);
+    const [tx, ty] = [x + 26 + sway, -186];
+    for (const [color, width] of [[INK, 17], ['#a87c4f', 12.5]]) pen.line(color, width, () => {
+      c.moveTo(x, 0);
+      c.quadraticCurveTo(x - 6, -100, tx, ty);
+    });
+    pen.line('#8a6239', 2.4, () => {
+      for (let i = 1; i < 8; i++) {
+        const k = i / 8;
+        const px = (1 - k) * (1 - k) * x + 2 * k * (1 - k) * (x - 6) + k * k * tx;
+        const py = -200 * k * (1 - k) + k * k * ty;
+        c.moveTo(px - 5, py);
+        c.lineTo(px + 5, py - 2);
+      }
+    });
+    c.save();
+    c.translate(tx, ty);
+    c.rotate(sway * 0.012);
+    sprites.draw('crown', -98, -62, 196, 116, (k, own) => {
+      for (const [a, len, color] of [[2.75, 84, '#2d7550'], [0.35, 84, '#2d7550'], [3.6, 82, '#3f9160'], [-0.45, 82, '#3f9160'], [4.25, 58, '#58b179'], [-1.05, 58, '#58b179']]) {
+        const [ex, ey] = [Math.cos(a) * len, Math.sin(a) * len * 0.55 + 14];
+        own.shape(color, () => {
+          k.moveTo(0, 0);
+          k.quadraticCurveTo(ex * 0.45, ey - 40, ex, ey);
+          k.quadraticCurveTo(ex * 0.5, ey - 14, 0, 7);
+          k.closePath();
+        }, 2.4);
+      }
+      for (const [cx, cy] of [[-6, 7], [7, 8]]) own.shape('#8a5a36', () => k.arc(cx, cy, 6.5, 0, 7), 2);
+    });
+    c.restore();
+  }
+  // The lifeguards' hut.
+  const hut = () => sprites.draw('hut', 985, -172, 150, 178, (k, own) => {
+    for (const [a, b] of [[1012, 1022], [1108, 1098]]) {
+      own.line(INK, 9, () => { k.moveTo(a, 0); k.lineTo(b, -76); });
+      own.line('#fff3ea', 5, () => { k.moveTo(a, 0); k.lineTo(b, -76); });
+    }
+    own.line(INK, 5, () => { k.moveTo(1016, -34); k.lineTo(1104, -34); k.moveTo(1052, 0); k.lineTo(1052, -76); k.moveTo(1070, 0); k.lineTo(1070, -76); for (let y = -12; y > -72; y -= 14) { k.moveTo(1052, y); k.lineTo(1070, y); } });
+    own.shape('#fff3ea', () => k.roundRect(1000, -84, 120, 11, 3), 2.6);
+    own.shape('#7fd1cf', () => k.rect(1012, -136, 96, 54), 2.6);
+    own.shape('#2b5f86', () => k.roundRect(1026, -126, 46, 26, 3), 2.2);
+    k.fillStyle = '#fff';
+    for (const x of [1084, 1096]) k.fillRect(x, -134, 5, 50);
+    own.shape('#ff5f6d', () => { k.moveTo(994, -134); k.lineTo(1014, -160); k.lineTo(1106, -160); k.lineTo(1126, -134); k.closePath(); }, 2.6);
+  });
+  function sand(view) {
+    const { back, front } = PAVE;
+    const floor = c.createLinearGradient(0, back, 0, front);
+    floor.addColorStop(0, '#fbe9bd');
+    floor.addColorStop(1, '#efd096');
+    c.fillStyle = floor;
+    c.fillRect(-50, back, 3000, front - back + 7);
+    c.fillStyle = 'rgba(178,132,72,.35)';
+    for (let i = 0; i < 90; i++) pen.ellipse(((i * 193) % 2100) - 40, back + 10 + ((i * 37) % 34), 2.6 + (i % 3) * 1.6, 1.3);
+    // the boardwalk in front
+    c.fillStyle = '#c4935c';
+    c.fillRect(-50, front, view + 1000, 220);
+    c.fillStyle = '#d9ab72';
+    for (let y = front + 9; y < 240; y += 24) c.fillRect(-50, y, view + 1000, 19);
+    c.fillStyle = '#e8c08a';
+    c.fillRect(-50, front, view + 1000, 7);
+    c.fillStyle = 'rgba(43,37,64,.22)';
+    c.fillRect(-50, front + 7, view + 1000, 3);
+    for (let y = front + 9, r = 0; y < 240; y += 24, r++) for (let x = r % 2 ? 90 : 0; x < view + 200; x += 180) c.fillRect(x, y, 2.4, 19);
+  }
+  // Behind the people: the poles, and what lies in the shade.
+  const towels = () => sprites.draw('towels', 440, -170, 830, 192, (k, own) => WORLDS.beach.awnings.forEach((a, i) => {
+    const x = (a.x0 + a.x1) / 2;
+    k.fillStyle = 'rgba(43,37,64,.16)';
+    own.ellipse(x + 14, 6, 62, 8);
+    own.line(INK, 7, () => { k.moveTo(x, 4); k.lineTo(x, -a.y - 10); });
+    own.line('#fffdf6', 3.4, () => { k.moveTo(x, 4); k.lineTo(x, -a.y - 10); });
+    own.shape(SHADES[(i + 1) % 4][0], () => { k.moveTo(x - 46, -6); k.lineTo(x - 8, -6); k.lineTo(x - 14, 7); k.lineTo(x - 54, 7); k.closePath(); }, 2);
+    own.shape('#5bb5e0', () => k.roundRect(x + 14, -20, 30, 21, 3), 2.2); // a cooler
+    own.shape('#fff', () => k.roundRect(x + 12, -26, 34, 8, 3), 2.2);
+  }));
+  function parasols(dt, T) {
+    WORLDS.beach.awnings.forEach((a, i) => {
+      const d = dents[i];
+      const sag = clamp(d.s.step(dt), -14, 22);
+      const x = (a.x0 + a.x1) / 2;
+      const half = (a.x1 - a.x0) / 2 + 9;
+      c.save();
+      c.translate(x, -a.y + 5);
+      c.rotate(Math.sin(T * 1.3 + i) * 0.012 + clamp((d.x - x) / half, -1, 1) * sag * 0.006);
+      c.scale(1, 1 - sag * 0.014);
+      sprites.draw(`parasol${i}`, -half - 4, -56, half * 2 + 8, 70, (k, own) => {
+        const n = 6;
+        const at = (j) => -half + (2 * half * j) / n;
+        for (let j = 0; j < n; j++) own.shape(SHADES[i][j % 2], () => {
+          k.moveTo(0, -46);
+          k.quadraticCurveTo(at(j) * 0.82, -40, at(j), 0);
+          k.quadraticCurveTo((at(j) + at(j + 1)) / 2, 9, at(j + 1), 0);
+          k.quadraticCurveTo(at(j + 1) * 0.82, -40, 0, -46);
+          k.closePath();
+        }, 2);
+        own.shape('#fff', () => k.arc(0, -48, 4.5, 0, 7), 2);
+      });
+      c.restore();
+    });
+  }
+
   // The farthest row: pale roofs and towers, almost sky.
   function skyline(k, col) {
     k.fillStyle = col.haze;
@@ -172,7 +375,8 @@ export function createScenery(c, pen, sprites) {
     }
   }
 
-  function street(world) {
+  function street(world, view = 1700) {
+    if (world === 'beach') return sand(view);
     const market = world === 'market';
     const { back, front } = PAVE;
     const floor = c.createLinearGradient(0, back, 0, front);
@@ -456,7 +660,7 @@ export function createScenery(c, pen, sprites) {
       c.save();
       c.translate(114 + i * 25, y - 36);
       c.rotate(Math.sin(T * 1.8 + i * 0.8) * 0.09);
-      pen.shape(col, () => c.roundRect(-10, 0, 20, 27, 3), 2.2);
+      sprites.draw(`cloth${col}`, -12, -2, 24, 31, (own, ownPen) => ownPen.shape(col, () => own.roundRect(-10, 0, 20, 27, 3), 2.2));
       c.restore();
     });
   }
@@ -477,5 +681,5 @@ export function createScenery(c, pen, sprites) {
     else pen.circle(x + 14, y - 19, 1.5);
   }
 
-  return { sky, backdrop, trees, buildingShadow, street, distanceMarks, stalls, awnings, corner, building, stairwell, openDoor, rail, dent };
+  return { shore, splashes, towels, parasols, sky, backdrop, trees, buildingShadow, street, distanceMarks, stalls, awnings, corner, building, stairwell, openDoor, rail, dent };
 }

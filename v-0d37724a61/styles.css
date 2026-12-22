@@ -125,6 +125,12 @@ a:focus-visible { outline: 4px solid var(--teal); border-radius: 6px; }
 .small:empty { display: none; }
 .hint, .small { text-wrap: balance; }
 .big { font-size: 3.6rem; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* The missions of the round: rows, or side by side on a wide, low screen. */
+.panel ul.missions { gap: 4px; margin: 10px 0; font-size: 1rem; }
+.panel .missions li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 12px; border-radius: 12px; background: #eceaf2; }
+.panel .missions li::before { content: none; }
+.panel .missions b { font-weight: 700; white-space: nowrap; font-size: .9em; }
+.panel .missions .done { background: #c9efdc; }
 dl { display: flex; justify-content: center; gap: 26px; margin: 14px 0 18px; }
 dt { font-size: .85rem; }
 dd { font-size: 1.25rem; font-weight: 700; }
@@ -147,7 +153,7 @@ fieldset span { display: grid; place-items: center; min-height: 46px; min-width:
 fieldset label:first-of-type span { border-start-start-radius: 14px; border-end-start-radius: 14px; }
 fieldset label:last-of-type span { border-start-end-radius: 14px; border-end-end-radius: 14px; }
 fieldset label + label span { border-inline-start: 0; }
-#worlds span { min-width: 84px; padding-inline: 12px; }
+#worlds span { min-width: 74px; padding-inline: 8px; }
 #worlds.fresh label:last-of-type input:not(:checked) + span { background: var(--yolk); } /* today's street is still waiting */
 fieldset input:checked + span { background: var(--ink); color: #fff; }
 fieldset input:focus-visible + span { outline: 4px solid var(--teal); outline-offset: 2px; }
@@ -225,6 +231,8 @@ fieldset input:focus-visible + span { outline: 4px solid var(--teal); outline-of
   #start { width: min(820px, calc(100% - 24px)); }
   #over { width: min(740px, calc(100% - 24px)); }
   #over .actions { gap: 8px; }
+  .panel ul.missions { grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0; font-size: .85rem; line-height: 1.2; }
+  .panel .missions li { flex-direction: column; justify-content: center; gap: 0; padding: 3px 8px; text-align: center; }
   #over .actions button { padding-inline: 12px; }
   #dare { padding: 2px 12px 4px; font-size: .9rem; line-height: 1.25; }
   #dare strong { font-size: 1rem; }
@@ -264,11 +272,13 @@ fieldset input:focus-visible + span { outline: 4px solid var(--teal); outline-of
 /* The shortest screens have no height for a second row of small buttons. */
 @media (max-height: 320px) and (orientation: landscape) {
   .row { gap: 4px; }
+  #over dl { display: none; } /* the missions say more */
   .row button { padding-inline: 4px; font-size: .78rem; }
   .row a { font-size: .82rem; padding-inline: 2px; }
 }
 /* The narrowest phones (an old iPhone SE, or a newer one set to larger text). */
 @media (orientation: portrait) and (max-width: 345px) {
+  #over dl { display: none; } /* the missions say more */
   .panel { padding: 6px 10px; }
   #start #rotate { display: none !important; }
   #start .intro ul { font-size: .82rem; line-height: 1.25; gap: 3px; margin: 3px 0 6px; }
