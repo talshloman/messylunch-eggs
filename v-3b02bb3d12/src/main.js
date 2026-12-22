@@ -1,6 +1,7 @@
 import './compat.js';
 import { APP, RULES, WORLDS, SPECIALS } from './config.js';
-import { createGame, step, throwEgg, startReload, aimAtPoint, intruder, escapes, escape, arm } from './engine.js';
+import { createGame, step, throwEgg, startReload, aimAtPoint, intruder, escapes, escape, arm, bossOf, bossLevel } from './engine.js';
+import { CARDS, MOST_EGGS, choose, count, priceOf } from './cards.js';
 import { createRenderer } from './render.js';
 import { createInput } from './input.js';
 import { createAnalytics } from './analytics.js';
@@ -40,9 +41,10 @@ function stroll() {
   return createGame(newSeed(), world(), isDaily() ? today.twist : null);
 }
 let game = stroll();
-let screen = 'start'; // start | play | pause | over
+let screen = 'start'; // start | play | cards | pause | over
 let last = 0;
 let pending = 0;
+let live = false; // a round that was not reported yet
 let toastT = 0;
 let cheered = false; // passing the target was already celebrated in this round
 let freeze = 0; // a blink of stillness when an egg lands, so hits feel heavy
@@ -56,8 +58,10 @@ let met = new Set(); // flying things already introduced in this round
 const CLOSE = 0.8; // share of the target where the heartbeat starts
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
+// The published game lives in a folder named after its content: that is the version we report.
+const build = /\/v-([0-9a-f]+)\//.exec(import.meta.url)?.[1] ?? APP.version;
 const stats = createAnalytics({
-  config: APP,
+  config: { ...APP, version: build },
   protocol: () => location.protocol,
   hostname: () => location.hostname,
   enabled: () => saved.stats,
@@ -95,6 +99,7 @@ const input = createInput(canvas, {
       if (screen === 'play') pause();
       else if (screen === 'pause') resume();
     }
+    if (screen === 'cards' && /^(Digit|Numpad)[123]$/.test(code)) pickCard(Number(code.at(-1)) - 1);
     if (code === 'KeyW') run('up');
     if (code === 'KeyS') run('down');
     if (code === 'KeyH') run('heli');
@@ -149,12 +154,12 @@ function save() {
 
 function show(name) {
   screen = name;
-  for (const id of ['start', 'pause', 'over']) $(id).hidden = id !== name;
+  for (const id of ['start', 'cards', 'pause', 'over']) $(id).hidden = id !== name;
   $('hud').hidden = name === 'start';
   $('btn-pause').hidden = name !== 'play';
   $('hud').inert = name !== 'play';
   if (name === 'play') canvas.focus({ preventScroll: true });
-  else $(name).querySelector('.primary').focus({ preventScroll: true });
+  else $(name).querySelector('.primary')?.focus({ preventScroll: true });
 }
 
 // Phones only: their own share sheet. Browsers without one get the text copied.
@@ -167,7 +172,7 @@ function share() {
   }
   const text = result ? T.duel.share[result](game.score, duel.score) : T.shareText(game.score, world(), game.rules.floor + 1);
   // A lost duel passes on the score that still stands.
-  const offer = result === 'lost' ? duel : { world: world(), easy: saved.easy, seed: game.seed, score: game.score };
+  const offer = result === 'lost' ? duel : { world: world(), easy: saved.easy, cards: !!game.cards, seed: game.seed, score: game.score };
   stats.event('egg_share', { world: world(), duel: !!duel, daily: 'none' });
   return send(text, page() + writeDuel(offer));
 }
@@ -200,6 +205,7 @@ function newDay() {
 }
 
 function newRound() {
+  leftRound();
   audio.unlock();
   fillPhone();
   newDay();
@@ -216,7 +222,7 @@ function newRound() {
       save();
     }
   }
-  game = round ? createGame(round.seed, round.world, round.twist, [], true) : createGame(duel ? duel.seed : newSeed(), world(), null, cupboard(), true);
+  game = round ? createGame(round.seed, round.world, round.twist, [], true) : createGame(duel ? duel.seed : newSeed(), world(), null, cupboard(), true, !duel || duel.cards); // a duel: upgrades only if the friend had them
   if (saved.easy) game.ice.need = RULES.ice.easy; // tapping a spot aims better than a drag
   renderer.reset();
   pending = 0;
@@ -230,6 +236,7 @@ function newRound() {
   beatT = 0;
   closeSaid = false;
   met = new Set();
+  live = true;
   show('play');
   if (game.special && !saved.ammoUsed) toast(T.ammo.first(T.ammo.name[game.special]));
   stats.event('egg_round_start', { world: world(), easy: saved.easy, duel: !!duel, daily: round ? round.twist.name : 'none' });
@@ -247,6 +254,7 @@ function usualGame() {
 }
 // Back to the first screen: the round in play is left as it is, like a new round would.
 function home() {
+  leftRound();
   input.cancel();
   round = null;
   show('start');
@@ -258,7 +266,45 @@ function pause() {
   input.cancel();
   $('btn-restart').hidden = !!round && triesLeft() <= 0;
   $('btn-restart').textContent = round ? T.daily.again(Math.min(TRIES, state().tries + 1), TRIES) : T.fromStart;
+  const mine = Object.keys(game.cards ?? {});
+  $('pause-cards').hidden = !mine.length;
+  $('pause-cards').textContent = mine.length ? T.cards.mine(mine.map((id) => T.cards[id][0] + (game.cards[id] > 1 ? ` ×${game.cards[id]}` : '')).join(', ')) : '';
   show('pause');
+}
+
+// A new level: one of three upgrades, and the street waits.
+const cardButtons = [1, 2, 3].map((n) => $(`btn-card-${n}`));
+const SVG = 'http://www.w3.org/2000/svg';
+function openCards() {
+  input.cancel();
+  $('cards-title').textContent = T.cards.title(game.level);
+  $('cards-note').hidden = !bossLevel(game);
+  $('cards-note').textContent = T.cards.note;
+  cardButtons.forEach((b, i) => {
+    const id = game.offer[i];
+    b.hidden = !id;
+    if (!id) return;
+    const next = count(game, id) + 1;
+    const icon = document.createElementNS(SVG, 'svg');
+    const use = document.createElementNS(SVG, 'use');
+    icon.setAttribute('aria-hidden', 'true');
+    use.setAttribute('href', `#card-${id}`);
+    icon.append(use);
+    const line = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+    b.replaceChildren(icon, line('strong', T.cards[id][0]), line('span', T.cards[id][1](next)));
+    if (CARDS[id].times > 1 && CARDS[id].times < Infinity) b.append(line('small', T.cards.times(next, CARDS[id].times)));
+    b.disabled = true; // a finger still throwing must not choose
+  });
+  show('cards');
+  setTimeout(() => {
+    for (const b of cardButtons) b.disabled = false;
+    if (screen === 'cards') cardButtons[0].focus({ preventScroll: true });
+  }, 400);
+}
+function pickCard(i) {
+  if (screen !== 'cards' || cardButtons[i].disabled || !choose(game, game.offer[i])) return;
+  audio.play('card');
+  show('play');
 }
 function resume() {
   audio.unlock();
@@ -278,7 +324,7 @@ function finish() {
     Object.assign(saved.daily, { who: game.over.who, nth: saved.daily.tries });
     save();
   }
-  const accuracy = s.thrown ? Math.round((100 * (s.hits + s.blocked)) / s.thrown) : 0;
+  const { accuracy } = summary();
   const result = duel && duelResult(game.score, duel.score);
   $('over-title').textContent = result ? T.duel.title[result.kind] : T.caught[game.over.who];
   $('over-score').textContent = game.score;
@@ -303,16 +349,20 @@ function finish() {
   $('over').querySelector('[data-home]').hidden = !$('over').querySelector('[data-solo]').hidden; // one way out is enough on a short screen
   $('btn-daily').hidden = !offerDaily || !!duel || !!round || !triesLeft();
   show('over');
-  stats.event('egg_round_end', {
+  live = false;
+  stats.event('egg_round_end', { ...summary(), lostTo: game.over.who, record, duel: result ? result.kind : 'none' });
+}
+// What a round looked like, for the anonymous statistics.
+function summary() {
+  const s = game.stats;
+  return {
     score: game.score,
     level: game.level,
     seconds: Math.round(game.time),
-    lostTo: game.over.who,
-    accuracy,
+    accuracy: s.thrown ? Math.round((100 * (s.hits + s.blocked)) / s.thrown) : 0,
     calls: s.calls,
     callsStopped: s.callsStopped,
     policeBeaten: s.police,
-    record,
     tricks: s.tricks,
     escapes: s.escapes,
     helis: s.helis,
@@ -320,12 +370,27 @@ function finish() {
     bestStreak: s.bestStreak,
     world: world(),
     easy: saved.easy,
-    duel: result ? result.kind : 'none',
     daily: round ? round.twist.name : 'none',
     attempt: round ? state().tries : 0,
     ammo: game.special ?? 'none',
     specials: s.specials,
-  });
+    bosses: s.bosses,
+    dragons: s.dragons,
+    burned: s.burned,
+    cards: Object.entries(game.cards ?? {}).map(([id, n]) => `${id}${n}`).sort().join(' ') || 'none',
+  };
+}
+// Most strong players never reach the end of a round: they leave in the middle.
+// So a high round is also reported on the way, at every new level from LONG on,
+// and once when it is left.
+const LONG = 5;
+function reportLevel() {
+  if (game.level >= LONG) stats.event('egg_level', { level: game.level, score: game.score, seconds: Math.round(game.time), escapes: game.stats.escapes, easy: saved.easy, daily: round ? round.twist.name : 'none', duel: !!duel });
+}
+function leftRound() {
+  if (!live) return;
+  live = false;
+  if (game.stats.thrown) stats.event('egg_round_left', summary());
 }
 function dailyEnd(record) {
   const next = triesLeft() ? T.daily.left(triesLeft()) : T.daily.tomorrow(dailyOf(round.day + 1));
@@ -386,7 +451,7 @@ function handle(e) {
   }
   if (e.stopped) audio.play('stopped');
   if (['hit', 'pop', 'escape'].includes(e.type)) keepBest();
-  if (e.type === 'enter') $('say').textContent = T.alarm(e.who, escapes(game), game.escapeCost); // seen in the panel, heard by screen readers
+  if (e.type === 'enter') $('say').textContent = T.alarm(e.who, escapes(game), priceOf(game)); // seen in the panel, heard by screen readers
   if (e.type === 'escape' || e.type === 'over') $('say').textContent = '';
   if (e.type === 'fooled') toast(T.fooled[e.who]);
   if (e.type === 'police') toast(T.police);
@@ -406,13 +471,27 @@ function handle(e) {
   if (e.type === 'thaw') toast(T.ice.thaw);
   if (e.type === 'flight') {
     audio.play(e.kind);
-    if (e.kind === 'drone' || !met.has(e.kind)) toast(T.flight[e.kind]); // danger is announced every time
+    if (e.kind === 'drone' || e.kind === 'dragon' || !met.has(e.kind)) toast(T.flight[e.kind]); // danger is announced every time
     met.add(e.kind);
   }
   if (e.type === 'filmed') toast(T.filmed);
   if (e.type === 'gift') toast(T.gift);
+  if (e.type === 'carton') toast(T.bigCarton(e.eggs));
+  if (e.type === 'level') reportLevel();
   if (e.type === 'level') toast(e.climbed ? T.climbed(e.floor + 1) : T.harder);
+  if (e.type === 'newcomer') announce(T.newcomer[e.who]);
+  if (e.type === 'boss') announce(T.boss.here(e.nth));
+  if (['whistle', 'hushed', 'whistled', 'rage', 'beaten'].includes(e.type)) announce(T.boss[e.type]);
+  if (e.type === 'soaked') announce(T.soaked);
+  if (e.type === 'inhale') $('say').textContent = T.inhale; // the ring shows it, screen readers hear it
+  if (e.type === 'burned') announce(T.burned);
+  if (e.type === 'dodged') toast(T.dodged(e.fire));
   if (e.type === 'over') finish();
+}
+// On the screen, and for screen readers at once.
+function announce(text) {
+  toast(text);
+  $('say').textContent = text;
 }
 
 // Write to the page only when the text really changed.
@@ -432,13 +511,19 @@ function hud() {
   put('best', duel ? T.duel.toBeat(target - game.score) : beaten ? goal[0] : goal[1](target - game.score));
   $('race-bar').style.transform = `scaleX(${target ? Math.min(1, game.score / target) : 0})`;
   $('box').classList.toggle('gold', beaten);
-  put('goal', T.goal(Math.max(1, game.rules.quota - game.levelHits)));
-  $('progress').style.transform = `scaleX(${Math.min(1, game.levelHits / game.rules.quota)})`;
+  const boss = bossOf(game);
+  const done = bossLevel(game) ? (boss ? boss.hits / boss.need : 0) : game.levelHits / game.rules.quota;
+  put('goal', !bossLevel(game) ? T.goal(Math.max(1, game.rules.quota - game.levelHits)) : boss ? T.boss.goal(boss.need - boss.hits) : T.boss.coming);
+  $('progress').style.transform = `scaleX(${Math.min(1, done)})`;
   const box = $('carton');
   box.classList.toggle('free', game.free > 0);
   const label = game.free > 0 ? T.freeEggs : game.reload > 0 ? T.reloading : T.eggs(game.eggsLeft);
   if (box.getAttribute('aria-label') !== label) box.setAttribute('aria-label', label);
-  [...box.children].forEach((el, i) => el.classList.toggle('used', i >= game.eggsLeft));
+  box.classList.toggle('big', game.carton > RULES.eggs);
+  [...box.children].forEach((el, i) => {
+    el.hidden = i >= game.carton;
+    el.classList.toggle('used', i >= game.eggsLeft && i < game.carton);
+  });
   box.classList.toggle('loading', game.reload > 0);
   // The run of direct hits toward an ice egg: one pip per hit, all blue when it is in the hand.
   const run = $('streak');
@@ -477,18 +562,19 @@ function escapePanel() {
   $('escape').hidden = !open;
   if (!open) return;
   put('escape-title', T.inside[who.type]);
-  $('escape-bar').style.transform = `scaleX(${Math.max(0, who.timer / RULES.stairs[who.goal])})`;
+  $('escape-bar').style.transform = `scaleX(${Math.max(0, who.timer / who.climb)})`;
   for (const way of ['up', 'down', 'heli']) {
     const b = $(`btn-${way}`);
     b.hidden = !ways[way];
     const missing = way === 'heli' ? ways.heliMissing : ways.missing;
     b.disabled = missing > 0;
-    const price = T.price(game.escapeCost + (way === 'heli' ? RULES.heliExtra : 0), missing);
-    if (b.dataset.price === price) continue;
-    b.dataset.price = price;
+    const price = T.price(priceOf(game, way === 'heli' ? RULES.heliExtra : 0), missing);
+    const name = way === 'heli' && game.across ? T.escape.home : T.escape[way]; // across the street it flies us home
+    if (b.dataset.price === price && b.dataset.name === name) continue;
+    Object.assign(b.dataset, { price, name });
     const small = document.createElement('small');
     small.textContent = price;
-    b.replaceChildren(T.escape[way], small);
+    b.replaceChildren(name, small);
   }
 }
 
@@ -544,16 +630,17 @@ function frame(now) {
     }
     for (const e of game.events.splice(0)) handle(e);
     if (screen === 'play') heartbeat(dt);
+    if (screen === 'play' && game.offer) openCards();
   }
-  if (screen !== 'pause') toastT = Math.max(0, toastT - dt);
+  if (screen !== 'pause' && screen !== 'cards') toastT = Math.max(0, toastT - dt);
   $('toast').classList.toggle('on', toastT > 0 && screen === 'play');
-  renderer.draw(game, screen === 'pause' || freeze > 0 ? 0 : dt, screen === 'play' ? input.aim() : null);
+  renderer.draw(game, screen === 'pause' || screen === 'cards' || freeze > 0 ? 0 : dt, screen === 'play' ? input.aim() : null);
   if (screen !== 'start') hud();
   escapePanel();
   requestAnimationFrame(frame);
 }
 
-for (let i = 0; i < RULES.eggs; i++) $('carton').append(document.createElement('i'));
+for (let i = 0; i < MOST_EGGS; i++) $('carton').append(document.createElement('i'));
 $('btn-play').addEventListener('click', newRound);
 $('btn-again').addEventListener('click', newRound);
 $('btn-share').addEventListener('click', share);
@@ -572,6 +659,7 @@ $('btn-special').addEventListener('click', () => {
 
 addEventListener('hashchange', () => location.reload()); // another challenge opened in this tab
 for (const a of document.querySelectorAll('a[hreflang]')) a.addEventListener('click', () => (a.hash = location.hash)); // a friend's link keeps working in the other language
+cardButtons.forEach((b, i) => b.addEventListener('click', () => pickCard(i)));
 $('btn-resume').addEventListener('click', resume);
 $('btn-pause').addEventListener('click', pause);
 $('btn-up').addEventListener('click', () => run('up'));
@@ -604,6 +692,7 @@ document.addEventListener('visibilitychange', () => {
   game = stroll();
   renderer.reset();
 });
+addEventListener('pagehide', leftRound);
 // The frame around the street shows keyboard players where the focus is.
 addEventListener('keydown', () => document.documentElement.classList.add('kb'));
 addEventListener('pointerdown', () => document.documentElement.classList.remove('kb'));

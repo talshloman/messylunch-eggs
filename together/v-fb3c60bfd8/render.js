@@ -34,7 +34,7 @@ export function createRenderer(canvas, flip = () => false) {
   const sprites = createSprites(c);
   const scenery = createScenery(c, pen, sprites);
   const cast = createCast(c, pen, calm, sprites); // the people and me
-  const flyers = createFlyers(c, pen, calm);
+  const flyers = createFlyers(c, pen, calm, sprites);
   const friend = createCast(c, pen, calm, sprites);
   let w = 0;
   let h = 0;
@@ -281,7 +281,7 @@ export function createRenderer(canvas, flip = () => false) {
       }
       c.globalAlpha = 1;
     }
-    pen.egg(e.x, -e.y, Math.atan2(-e.vy, e.vx), 1 + Math.min(0.28, speed / 4200));
+    sprites.egg(e.x, -e.y, Math.atan2(-e.vy, e.vx), 1 + Math.min(0.28, speed / 4200));
   }
 
   function preview(aim, from) {
@@ -302,7 +302,7 @@ export function createRenderer(canvas, flip = () => false) {
       const left = clamp(p.timer / g.rules.callTime);
       c.save();
       c.translate(p.x, y);
-      pen.shape('#fff', () => c.arc(0, 0, 22, 0, 7));
+      sprites.draw('round', -25, -25, 50, 50, (k, own) => own.shape('#fff', () => k.arc(0, 0, 22, 0, 7)));
       pen.line('#e0334a', 5.5, () => c.arc(0, 0, 16.5, -Math.PI / 2, -Math.PI / 2 + (1 - left) * Math.PI * 2));
       c.rotate(Math.sin(T * 26) * 0.2);
       pen.line(INK, 5, () => c.arc(4, -4, 9, Math.PI * 0.55, Math.PI * 0.95));
