@@ -41,7 +41,7 @@ export function dailyOf(day) {
 export function dailyState(d, day) {
   const n = (v, max) => (Number.isSafeInteger(v) && v >= 0 && v <= max ? v : 0);
   if (!d || d.day !== day) return { day, tries: 0, best: 0, level: 0, who: '', nth: 0, easy: false };
-  return { day, tries: n(d.tries, TRIES), best: n(d.best, 9999999), level: n(d.level, 999), who: ['police', 'suit'].includes(d.who) ? d.who : '', nth: n(d.nth, TRIES), easy: d.easy === true };
+  return { day, tries: n(d.tries, TRIES), best: n(d.best, 9999999), level: n(d.level, 999), who: ['police', 'suit', 'detective', 'boss'].includes(d.who) ? d.who : '', nth: n(d.nth, TRIES), easy: d.easy === true };
 }
 
 // How long since the last day of playing, as a group and never a date. '' = already counted today.

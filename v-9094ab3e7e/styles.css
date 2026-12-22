@@ -53,6 +53,7 @@ button:focus-visible { outline: 4px solid var(--teal); outline-offset: 2px; }
 #streak.ready i { background: #2f8fc4; box-shadow: 0 0 0 2px #d9f2fb; }
 #carton { order: 1; display: grid; grid-template-columns: repeat(3, 17px); gap: 5px; padding: 8px 11px; background: #b9c7a5; }
 #carton i { width: 17px; height: 21px; border-radius: 50% 50% 48% 48% / 60% 60% 42% 42%; background: #fffaf0; border: 2px solid var(--ink); }
+#carton.big { grid-template-columns: repeat(5, 17px); }
 #carton i.used { background: #8e9d79; border-color: #6d7a5c; }
 #carton.free { background: var(--yolk); }
 #carton.loading { animation: wiggle .3s infinite alternate; }
@@ -156,12 +157,29 @@ fieldset input:focus-visible + span { outline: 4px solid var(--teal); outline-of
 @starting-style { #start, #over { opacity: 0; scale: .95; } }
 @media (hover: hover) and (pointer: fine) { .primary:hover { transform: translateY(-2px); box-shadow: 0 7px 0 var(--ink); } .primary:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink); } }
 
+/* An upgrade between levels: three cards, side by side or one above the other. */
+#cards { width: min(720px, calc(100% - 24px)); }
+#cards-note:not([hidden]) { display: inline-block; padding: 2px 14px; margin-bottom: 8px; border-radius: 12px; background: #d7263d; color: #fff; font-weight: 700; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.cards button { display: grid; justify-items: center; align-content: start; gap: 4px; padding: 12px 10px 14px; line-height: 1.3; font-weight: 600; box-shadow: 0 5px 0 var(--ink); }
+.cards button:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink); }
+.cards svg { width: 58px; height: 58px; }
+.cards strong { font-size: 1.15rem; font-weight: 700; }
+.cards span { font-size: .92rem; }
+.cards small { font-size: .8rem; }
+@media (hover: hover) and (pointer: fine) { .cards button:hover { background: #fff3cf; } }
+
 #rotate { display: none; font-size: .95rem; margin-top: 6px; padding: 4px 10px; border-radius: 10px; background: #dff5ee; }
 
 /* Phones held upright. Everything stays playable; the score and the warning get a row each. */
 @media (orientation: portrait) and (max-width: 700px) {
   #hud { flex-wrap: wrap; align-content: flex-start; gap: 8px; padding-left: 12px; padding-right: 12px; }
   .box { flex: 1 1 150px; }
+  /* A line of its own: floor and level never break into a tower of words. */
+  #floor { grid-column: 1 / -1; justify-self: start; white-space: nowrap; font-size: .9rem; line-height: 1.3; }
+  .cards { grid-template-columns: 1fr; gap: 10px; }
+  .cards button { grid-template-columns: 50px 1fr; column-gap: 12px; justify-items: start; text-align: start; row-gap: 0; padding: 8px 12px; }
+  .cards svg { width: 50px; height: 50px; grid-row: 1 / span 3; align-self: center; }
   .flip #hud { padding-left: 12px; padding-right: 12px; }
   .flip #escape { margin: 0; }
   #escape { order: 9; flex: 1 0 100%; width: auto; margin: 0; }
@@ -222,6 +240,10 @@ fieldset input:focus-visible + span { outline: 4px solid var(--teal); outline-of
   .row button { min-height: 44px; padding-inline: 8px; font-size: .85rem; }
   .row a { font-size: .9rem; padding-inline: 3px; }
   .big { font-size: 2.1rem; }
+  .cards button { padding: 6px 8px 8px; gap: 1px; }
+  .cards svg { width: 44px; height: 44px; }
+  .cards strong { font-size: 1.05rem; }
+  .cards span { font-size: .85rem; line-height: 1.25; }
   dl { margin: 3px 0 8px; }
 }
 /* Sideways there is width to spare: the rules beside the buttons, not above them. */

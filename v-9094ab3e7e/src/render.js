@@ -1,6 +1,7 @@
 // Puts a frame together: camera, places, people, eggs and effects.
 // Draws the game state on a canvas. Never changes the game.
-import { WORLD, RULES, PEOPLE } from './config.js';
+import { WORLD, RULES, PEOPLE, BOSS } from './config.js';
+import { callTime } from './cards.js';
 import { hand, viewWidth, throwSpeed, isThreat, windOf } from './engine.js';
 import { INK, YOLK, WHITE, clamp, easeOut, spring, createPen, createSprites } from './pen.js';
 import { createScenery } from './scenery.js';
@@ -121,6 +122,13 @@ export function createRenderer(canvas, flip = () => false) {
       text(e.x, Math.min(e.y, hand(g).y - 15) + 30, `+${e.points}`, YOLK, 32);
       if (!calm.matches) shake = e.kind === 'bird' ? 3 : 8;
     }
+    if (e.type === 'soaked') {
+      burst(e.x, e.y, 20, 1.2, 'tomato');
+      ring(e.x, e.y);
+      if (!calm.matches) shake = Math.max(shake, 9);
+    }
+    if (e.type === 'parcel') text(WORLD.handX + 90, hand(g).y + 20, words.parcel, '#7ee0a1', 32);
+    if (e.type === 'beaten') celebrate();
     if (e.type === 'freeze') {
       burst(e.x, e.y, 18, 1.3, 'ice');
       ring(e.x, e.y);
@@ -135,7 +143,7 @@ export function createRenderer(canvas, flip = () => false) {
     if (e.type === 'gift') text(WORLD.handX + 90, hand(g).y + 20, words.freeShout, '#7ee0a1', 34);
     if (e.type === 'block') {
       burst(e.x, e.y, 5);
-      fx.push({ kind: 'umbrella', x: e.x, y: e.y, vx: 130, vy: 300, spin: 6, rot: 0, t: 0, life: 1.2 });
+      fx.push({ kind: e.shield ? 'shield' : 'umbrella', x: e.x, y: e.y, vx: 130, vy: 300, spin: 6, rot: 0, t: 0, life: 1.2 });
     }
   }
   function burst(x, y, n = 13, power = 1, kind = 'egg') {
@@ -242,6 +250,7 @@ export function createRenderer(canvas, flip = () => false) {
     flyers.draw(g.air, T, dt);
     if (aim) preview(g, aim);
     for (const e of g.eggs) flying(e);
+    shots(g);
     const flight = g.climb > 0 && g.move?.kind === 'heli' ? 1 - g.climb / g.move.time : -1;
     if (flight >= 0) {
       const at = heli.draw(flight, WORLD.handX - 68, hand(g).y + 60, T);
@@ -477,12 +486,48 @@ export function createRenderer(canvas, flip = () => false) {
     c.globalAlpha = 1;
   }
 
+  // A bubble with a ring that fills up: hit in time to stop it.
+  function alarm(x, y, done, icon) {
+    c.save();
+    c.translate(x, y);
+    pen.shape('#fff', () => {
+      c.moveTo(-6, 18);
+      c.lineTo(0, 31);
+      c.lineTo(8, 18);
+      c.arc(0, 0, 22, 1.15, 1.89, true);
+      c.closePath();
+    });
+    pen.line('#e0334a', 5.5, () => c.arc(0, 0, 16.5, -Math.PI / 2, -Math.PI / 2 + clamp(done) * Math.PI * 2));
+    c.scale(0.85, 0.85);
+    icon();
+    c.restore();
+  }
+  function tomato(x, y) {
+    c.save();
+    c.translate(x, y);
+    pen.shape('#e8483f', () => c.arc(0, 0, 11, 0, 7), 2.3);
+    pen.shape('#4f9a3c', () => { c.moveTo(-6, -9); c.lineTo(0, -5); c.lineTo(6, -9); c.lineTo(0, -13); c.closePath(); }, 1.6);
+    c.restore();
+  }
+  // Tomatoes on their way up to us.
+  function shots(g) {
+    for (const s of g.shots) {
+      const k = s.t / s.time;
+      c.save();
+      c.translate(s.x + (s.tx - s.x) * k, -(s.y + (s.ty - s.y) * k + Math.sin(k * Math.PI) * 130));
+      c.rotate(-k * 9);
+      tomato(0, 0);
+      c.restore();
+    }
+  }
+
   // What a person is about to do must be readable without colour alone.
   function bubble(p, g) {
     const y = -PEOPLE[p.type].h - 46;
     if (p.state === 'call') {
-      const left = p.timer / g.rules.callTime;
-      const pop = calm.matches ? 1 : 0.85 + easeOut((g.rules.callTime - p.timer) / 0.2) * 0.15;
+      const whole = callTime(g);
+      const left = p.timer / whole;
+      const pop = calm.matches ? 1 : 0.85 + easeOut((whole - p.timer) / 0.2) * 0.15;
       const urgent = left < 0.35 && !calm.matches ? 1 + Math.sin(T * 22) * 0.06 : 1;
       c.save();
       c.translate(p.x, y);
@@ -501,6 +546,20 @@ export function createRenderer(canvas, flip = () => false) {
       pen.circle(-5, -3, 3.6);
       pen.circle(3, 5, 3.6);
       c.restore();
+    } else if (p.type === 'boss') {
+      if (p.state === 'flee') return;
+      const share = 1 - p.hits / p.need;
+      pen.shape('#fff', () => c.roundRect(p.x - 46, y + 12, 92, 15, 7), 2.6, false);
+      c.fillStyle = share > 0.5 ? '#3fae68' : '#e0334a';
+      c.beginPath();
+      c.roundRect(p.x - 43, y + 15, Math.max(6, 86 * share), 9, 4);
+      c.fill();
+      if (p.state === 'whistle') alarm(p.x, y - 18, 1 - p.timer / BOSS.whistle.time, () => {
+        pen.shape(YOLK, () => c.arc(-3, 3, 7.5, 0, 7), 2.2);
+        pen.shape(YOLK, () => c.roundRect(-3, -5, 15, 7, 2), 2.2);
+      });
+    } else if (p.state === 'aim') {
+      alarm(p.x, y, 1 - p.timer / PEOPLE.neighbor.aim, () => tomato(0, 0));
     } else if (p.state === 'angry') {
       pen.label('!', p.x, y + 14 - (calm.matches ? 0 : Math.abs(Math.sin(T * 9)) * 7), 44, '#ff4d4d');
     } else if (p.type === 'police' && p.state !== 'flee' && p.state !== 'leave') {
@@ -563,7 +622,10 @@ export function createRenderer(canvas, flip = () => false) {
       c.globalAlpha = fade;
       c.save();
       c.translate(f.x, -f.y);
-      if (f.kind === 'umbrella') {
+      if (f.kind === 'shield') {
+        c.rotate(f.rot);
+        cast.shield(0, 0);
+      } else if (f.kind === 'umbrella') {
         c.rotate(f.rot);
         cast.umbrella(0, 30, 0, 0);
       } else if (f.kind === 'shell') {

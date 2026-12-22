@@ -1,5 +1,5 @@
 <!doctype html>
-<html data-offline="05281ff8c9bd" lang="he" dir="rtl">
+<html data-offline="08fe38872fb8" lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src https://cloud.umami.is; base-uri 'none'; form-action 'none'">
@@ -93,30 +93,31 @@
  ]
 }
 </script>
-<link rel="stylesheet" href="v-d021df7c56/styles.css">
-<link rel="modulepreload" href="v-d021df7c56/src/air.js">
-<link rel="modulepreload" href="v-d021df7c56/src/analytics.js">
-<link rel="modulepreload" href="v-d021df7c56/src/audio.js">
-<link rel="modulepreload" href="v-d021df7c56/src/cast.js">
-<link rel="modulepreload" href="v-d021df7c56/src/compat.js">
-<link rel="modulepreload" href="v-d021df7c56/src/config.js">
-<link rel="modulepreload" href="v-d021df7c56/src/daily.js">
-<link rel="modulepreload" href="v-d021df7c56/src/duel.js">
-<link rel="modulepreload" href="v-d021df7c56/src/engine.js">
-<link rel="modulepreload" href="v-d021df7c56/src/flyers.js">
-<link rel="modulepreload" href="v-d021df7c56/src/fullscreen.js">
-<link rel="modulepreload" href="v-d021df7c56/src/heli.js">
-<link rel="modulepreload" href="v-d021df7c56/src/input.js">
-<link rel="modulepreload" href="v-d021df7c56/src/install.js">
-<link rel="modulepreload" href="v-d021df7c56/src/main.js">
-<link rel="modulepreload" href="v-d021df7c56/src/moved.js">
-<link rel="modulepreload" href="v-d021df7c56/src/pen.js">
-<link rel="modulepreload" href="v-d021df7c56/src/pigeons.js">
-<link rel="modulepreload" href="v-d021df7c56/src/render.js">
-<link rel="modulepreload" href="v-d021df7c56/src/scenery.js">
-<link rel="modulepreload" href="v-d021df7c56/src/side.js">
-<link rel="modulepreload" href="v-d021df7c56/src/strings.js">
-<link rel="modulepreload" href="v-d021df7c56/src/weather.js">
+<link rel="stylesheet" href="v-9094ab3e7e/styles.css">
+<link rel="modulepreload" href="v-9094ab3e7e/src/air.js">
+<link rel="modulepreload" href="v-9094ab3e7e/src/analytics.js">
+<link rel="modulepreload" href="v-9094ab3e7e/src/audio.js">
+<link rel="modulepreload" href="v-9094ab3e7e/src/cards.js">
+<link rel="modulepreload" href="v-9094ab3e7e/src/cast.js">
+<link rel="modulepreload" href="v-9094ab3e7e/src/compat.js">
+<link rel="modulepreload" href="v-9094ab3e7e/src/config.js">
+<link rel="modulepreload" href="v-9094ab3e7e/src/daily.js">
+<link rel="modulepreload" href="v-9094ab3e7e/src/duel.js">
+<link rel="modulepreload" href="v-9094ab3e7e/src/engine.js">
+<link rel="modulepreload" href="v-9094ab3e7e/src/flyers.js">
+<link rel="modulepreload" href="v-9094ab3e7e/src/fullscreen.js">
+<link rel="modulepreload" href="v-9094ab3e7e/src/heli.js">
+<link rel="modulepreload" href="v-9094ab3e7e/src/input.js">
+<link rel="modulepreload" href="v-9094ab3e7e/src/install.js">
+<link rel="modulepreload" href="v-9094ab3e7e/src/main.js">
+<link rel="modulepreload" href="v-9094ab3e7e/src/moved.js">
+<link rel="modulepreload" href="v-9094ab3e7e/src/pen.js">
+<link rel="modulepreload" href="v-9094ab3e7e/src/pigeons.js">
+<link rel="modulepreload" href="v-9094ab3e7e/src/render.js">
+<link rel="modulepreload" href="v-9094ab3e7e/src/scenery.js">
+<link rel="modulepreload" href="v-9094ab3e7e/src/side.js">
+<link rel="modulepreload" href="v-9094ab3e7e/src/strings.js">
+<link rel="modulepreload" href="v-9094ab3e7e/src/weather.js">
 </head>
 <body>
 <canvas id="street" tabindex="0" role="application" aria-label="הרחוב שמתחת למרפסת. חצים מכוונים, רווח זורק, R פותח תבנית חדשה, W ו-S בורחים לקומה אחרת, P עוצר."></canvas>
@@ -189,8 +190,19 @@
     <p id="easy-hint" class="hint" role="status" hidden>רחוב איטי יותר, ולחיצה על מקום זורקת אליו. השיא נפרד.</p>
   </section>
 
+  <section id="cards" class="panel" role="dialog" aria-modal="true" aria-labelledby="cards-title" hidden>
+    <h2 id="cards-title"></h2>
+    <p id="cards-note" hidden></p>
+    <div class="cards">
+      <button type="button" id="btn-card-1" aria-keyshortcuts="1"></button>
+      <button type="button" id="btn-card-2" aria-keyshortcuts="2"></button>
+      <button type="button" id="btn-card-3" aria-keyshortcuts="3"></button>
+    </div>
+  </section>
+
   <section id="pause" class="panel" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
     <h2 id="pause-title">הפסקה</h2>
+    <p id="pause-cards" class="hint" hidden></p>
     <button type="button" id="btn-resume" class="primary">להמשיך</button>
     <div class="row">
       <button type="button" id="btn-restart">מהתחלה</button>
@@ -220,9 +232,20 @@
   </section>
 </main>
 
+<svg hidden aria-hidden="true">
+  <symbol id="card-double" viewBox="0 0 44 44"><g fill="none" stroke="#2b2540" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><ellipse cx="15" cy="25" rx="9" ry="11" fill="#fffaf0"/><ellipse cx="28" cy="18" rx="9" ry="11" fill="#ffb703"/></g></symbol>
+  <symbol id="card-quick" viewBox="0 0 44 44"><g fill="none" stroke="#2b2540" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M24 4 10 24h9l-4 16 16-22h-9l5-14z" fill="#ffb703"/></g></symbol>
+  <symbol id="card-eggs" viewBox="0 0 44 44"><g fill="none" stroke="#2b2540" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><rect x="4" y="22" width="36" height="16" rx="5" fill="#b9c7a5"/><ellipse cx="13" cy="19" rx="6" ry="8" fill="#fffaf0"/><ellipse cx="31" cy="19" rx="6" ry="8" fill="#fffaf0"/></g></symbol>
+  <symbol id="card-ice" viewBox="0 0 44 44"><g fill="none" stroke="#2b2540" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><ellipse cx="22" cy="23" rx="13" ry="16" fill="#9fd8f2"/><path d="M22 14v18M14 19l16 8M30 19l-16 8" fill="none" stroke="#fff"/></g></symbol>
+  <symbol id="card-door" viewBox="0 0 44 44"><g fill="none" stroke="#2b2540" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><rect x="9" y="5" width="26" height="35" rx="3" fill="#9fb0c4"/><path d="M9 16h26M9 28h26"/><circle cx="29" cy="22" r="2.5" fill="#ffb703"/></g></symbol>
+  <symbol id="card-phone" viewBox="0 0 44 44"><g fill="none" stroke="#2b2540" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><rect x="12" y="4" width="20" height="36" rx="4" fill="#fff"/><path d="M16 15l12 12M28 15 16 27" stroke="#e0334a"/><path d="M20 35h4"/></g></symbol>
+  <symbol id="card-slip" viewBox="0 0 44 44"><g fill="none" stroke="#2b2540" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M5 34c1-14 9-18 14-29h6c5 11 13 15 14 29-5-7-9-9-12-9l-5 14-5-14c-3 0-7 2-12 9z" fill="#ffd75e"/></g></symbol>
+  <symbol id="card-price" viewBox="0 0 44 44"><g fill="none" stroke="#2b2540" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M22 3v38" stroke="#c48d52"/><circle cx="22" cy="24" r="11" fill="#ffb703"/><path d="M18 28l8-8" /></g></symbol>
+  <symbol id="card-ammo" viewBox="0 0 44 44"><g fill="none" stroke="#2b2540" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><rect x="5" y="14" width="34" height="26" rx="4" fill="#c48d52"/><path d="M5 22h34"/><circle cx="14" cy="11" r="6" fill="#e8483f"/><circle cx="29" cy="11" r="6" fill="#5bb5e0"/></g></symbol>
+</svg>
 <p id="from-file" hidden>המשחק לא נפתח ישירות מהקובץ. לחיצה כפולה על play.cmd באותה תיקייה תפעיל אותו.</p>
-<script src="v-d021df7c56/src/oops.js"></script>
-<script src="v-d021df7c56/src/from-file.js"></script>
-<script type="module" src="v-d021df7c56/src/main.js"></script>
+<script src="v-9094ab3e7e/src/oops.js"></script>
+<script src="v-9094ab3e7e/src/from-file.js"></script>
+<script type="module" src="v-9094ab3e7e/src/main.js"></script>
 </body>
 </html>

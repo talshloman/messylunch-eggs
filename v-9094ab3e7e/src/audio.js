@@ -73,6 +73,20 @@ const SOUNDS = {
     noise(0.14, 0.45, 1600);
     tone(700, 0.22, 'sine', 0.2, 240);
   },
+  aim: () => [0, 0.12].forEach((d) => tone(300, 0.1, 'square', 0.07, 380, d)),
+  thrownBack: () => tone(420, 0.2, 'triangle', 0.18, 760),
+  soaked: () => {
+    noise(0.22, 0.55, 900);
+    tone(180, 0.25, 'sine', 0.3, 70);
+  },
+  parcel: () => [784, 988, 1319].forEach((f, i) => tone(f, 0.12, 'triangle', 0.2, null, i * 0.07)),
+  boss: () => [98, 98, 131, 98].forEach((f, i) => tone(f, 0.24, 'sawtooth', 0.13, null, i * 0.2)),
+  whistle: () => [0, 0.2, 0.4].forEach((d) => tone(2100, 0.14, 'square', 0.05, 2300, d)),
+  whistled: () => tone(2100, 0.5, 'square', 0.06, 2300),
+  hushed: () => [660, 990].forEach((f, i) => tone(f, 0.12, 'triangle', 0.2, null, i * 0.09)),
+  rage: () => [0, 0.14].forEach((d) => tone(110, 0.2, 'sawtooth', 0.14, 70, d)),
+  beaten: () => [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, 0.22, 'triangle', 0.24, null, i * 0.09)),
+  card: () => [659, 988].forEach((f, i) => tone(f, 0.14, 'triangle', 0.2, null, i * 0.08)),
   gift: () => [659, 784, 988, 1319].forEach((f, i) => tone(f, 0.14, 'triangle', 0.2, null, i * 0.07)),
   over: () => [392, 330, 262, 196].forEach((f, i) => tone(f, 0.26, 'triangle', 0.24, null, i * 0.2)),
 };
