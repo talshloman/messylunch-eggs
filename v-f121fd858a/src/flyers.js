@@ -2,7 +2,7 @@
 import { airY } from './air.js';
 import { INK, YOLK, WHITE, clamp } from './pen.js';
 
-export function createFlyers(c, pen, calm) {
+export function createFlyers(c, pen, calm, sprites) {
   let bits = []; // feathers, a wrecked drone
 
   function onEvent(e) {
@@ -69,26 +69,28 @@ export function createFlyers(c, pen, calm) {
       c.quadraticCurveTo(-12, -26 * flap - 4, -24, -30 * flap - 2);
       c.quadraticCurveTo(2, -24 * flap, 9, -2);
       c.closePath();
-    }, 2.2);
+    }, 2.2, false);
     wing('#7f8aa3');
-    pen.shape('#8e99b3', () => {
-      c.moveTo(-16, -3);
-      c.lineTo(-33, -7);
-      c.lineTo(-32, 5);
-      c.closePath();
-    }, 2.2);
-    pen.shape('#a9b3c9', () => c.ellipse(0, 1, 20, 11, -0.08, 0, 7), 2.4);
-    pen.shape('#5fa08f', () => c.ellipse(16, -8, 9, 9, 0, 0, 7), 2.4);
-    pen.shape(YOLK, () => {
-      c.moveTo(24, -10);
-      c.lineTo(34, -6);
-      c.lineTo(24, -4);
-      c.closePath();
-    }, 1.8);
-    c.fillStyle = '#fff';
-    pen.circle(18, -10, 3.4);
-    c.fillStyle = INK;
-    pen.circle(19, -10, 1.7);
+    sprites.draw('pigeon', -36, -20, 72, 36, (k, own) => {
+      own.shape('#8e99b3', () => {
+        k.moveTo(-16, -3);
+        k.lineTo(-33, -7);
+        k.lineTo(-32, 5);
+        k.closePath();
+      }, 2.2);
+      own.shape('#a9b3c9', () => k.ellipse(0, 1, 20, 11, -0.08, 0, 7), 2.4);
+      own.shape('#5fa08f', () => k.ellipse(16, -8, 9, 9, 0, 0, 7), 2.4);
+      own.shape(YOLK, () => {
+        k.moveTo(24, -10);
+        k.lineTo(34, -6);
+        k.lineTo(24, -4);
+        k.closePath();
+      }, 1.8);
+      k.fillStyle = '#fff';
+      own.circle(18, -10, 3.4);
+      k.fillStyle = INK;
+      own.circle(19, -10, 1.7);
+    });
     c.save();
     c.translate(0, 2);
     wing('#c3cbdc');
@@ -105,36 +107,40 @@ export function createFlyers(c, pen, calm) {
       c.fillStyle = 'rgba(43,37,64,.55)';
       pen.ellipse(x, -15, 17 * spin, 3);
     }
-    pen.shape('#2f63b8', () => c.roundRect(-18, -11, 36, 19, 8), 2.6);
-    c.fillStyle = '#fff';
-    c.fillRect(-16, -3, 32, 4);
+    sprites.draw('drone', -21, -14, 42, 25, (k, own) => {
+      own.shape('#2f63b8', () => k.roundRect(-18, -11, 36, 19, 8), 2.6);
+      k.fillStyle = '#fff';
+      k.fillRect(-16, -3, 32, 4);
+    });
     const blink = Math.floor(T * 6) % 2;
     c.fillStyle = blink ? '#ff4d4d' : '#4aa3ff';
     pen.circle(-7, -12, 3.6);
     c.fillStyle = blink ? '#4aa3ff' : '#ff4d4d';
     pen.circle(7, -12, 3.6);
-    pen.shape('#1d1a22', () => c.arc(0, 11, 7, 0, 7), 2);
+    sprites.draw('lens', -9, 2, 18, 18, (k, own) => own.shape('#1d1a22', () => k.arc(0, 11, 7, 0, 7), 2));
     c.fillStyle = on && blink ? '#ff4d4d' : '#9fd8ff';
     pen.circle(0, 11, 3);
   }
   function plane(a, T) {
     c.rotate(a.state === 'leave' ? -0.2 : Math.sin(a.age * 3 + a.id) * 0.05);
-    pen.shape('#e8483f', () => { // tail
-      c.moveTo(-40, -4);
-      c.lineTo(-54, -24);
-      c.lineTo(-40, -24);
-      c.lineTo(-26, -6);
-      c.closePath();
+    sprites.draw('plane', -58, -28, 106, 44, (k, own) => {
+      own.shape('#e8483f', () => { // tail
+        k.moveTo(-40, -4);
+        k.lineTo(-54, -24);
+        k.lineTo(-40, -24);
+        k.lineTo(-26, -6);
+        k.closePath();
+      });
+      own.shape('#f7c331', () => {
+        k.moveTo(-46, 2);
+        k.quadraticCurveTo(-30, -15, 12, -15);
+        k.quadraticCurveTo(42, -14, 44, 0);
+        k.quadraticCurveTo(40, 13, 6, 13);
+        k.quadraticCurveTo(-30, 12, -46, 2);
+      });
+      own.shape('#bfe9ea', () => k.arc(8, -14, 11, Math.PI, 0), 2.4);
+      own.shape('#e8483f', () => k.roundRect(-20, 0, 40, 8, 4));
     });
-    pen.shape('#f7c331', () => {
-      c.moveTo(-46, 2);
-      c.quadraticCurveTo(-30, -15, 12, -15);
-      c.quadraticCurveTo(42, -14, 44, 0);
-      c.quadraticCurveTo(40, 13, 6, 13);
-      c.quadraticCurveTo(-30, 12, -46, 2);
-    });
-    pen.shape('#bfe9ea', () => c.arc(8, -14, 11, Math.PI, 0), 2.4);
-    pen.shape('#e8483f', () => c.roundRect(-20, 0, 40, 8, 4));
     const prop = calm.matches ? 18 : 20 * Math.abs(Math.cos(T * 34)) + 3;
     pen.line(INK, 4, () => {
       c.moveTo(47, -prop);
@@ -149,7 +155,7 @@ export function createFlyers(c, pen, calm) {
         c.lineTo(x * 0.8, 22);
       });
     }
-    pen.shape('#b9c7a5', () => c.roundRect(-16, 22, 34, 14, 4), 2.4);
+    sprites.draw('load', -19, 19, 40, 20, (k, own) => own.shape('#b9c7a5', () => k.roundRect(-16, 22, 34, 14, 4), 2.4));
     for (const x of [-8, 1, 10]) pen.shape(WHITE, () => c.ellipse(x, 22, 4, 5.4, 0, 0, 7), 1.6);
   }
 
