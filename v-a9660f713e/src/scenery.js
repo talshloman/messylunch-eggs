@@ -319,7 +319,7 @@ export function createScenery(c, pen, sprites) {
   // The stairwell windows light up floor by floor as somebody climbs.
   function stairwell(p, T, peek) {
     const rows = [-92, ...WORLD.handY.map((hand) => -hand - 28)];
-    const k = p.state === 'search' ? 1 : clamp(1 - p.timer / RULES.stairs[p.goal]);
+    const k = p.state === 'search' ? 1 : clamp(1 - p.timer / (p.climb ?? RULES.stairs[p.goal]));
     const y = rows[0] + (rows[p.goal + 1] - rows[0]) * k;
     rows.forEach((row, i) => {
       if (p.x > WORLD.stairsX || y > row + 60 || y < row - 24) return; // gone once the head is above the window
@@ -456,7 +456,7 @@ export function createScenery(c, pen, sprites) {
       c.save();
       c.translate(114 + i * 25, y - 36);
       c.rotate(Math.sin(T * 1.8 + i * 0.8) * 0.09);
-      pen.shape(col, () => c.roundRect(-10, 0, 20, 27, 3), 2.2);
+      sprites.draw(`cloth${col}`, -12, -2, 24, 31, (own, ownPen) => ownPen.shape(col, () => own.roundRect(-10, 0, 20, 27, 3), 2.2));
       c.restore();
     });
   }

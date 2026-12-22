@@ -1,6 +1,7 @@
 import './compat.js';
 import { APP, RULES, WORLDS, SPECIALS } from './config.js';
-import { createGame, step, throwEgg, startReload, aimAtPoint, intruder, escapes, escape, arm } from './engine.js';
+import { createGame, step, throwEgg, startReload, aimAtPoint, intruder, escapes, escape, arm, bossOf, bossLevel } from './engine.js';
+import { CARDS, MOST_EGGS, choose, count, priceOf } from './cards.js';
 import { createRenderer } from './render.js';
 import { createInput } from './input.js';
 import { createAnalytics } from './analytics.js';
@@ -40,7 +41,7 @@ function stroll() {
   return createGame(newSeed(), world(), isDaily() ? today.twist : null);
 }
 let game = stroll();
-let screen = 'start'; // start | play | pause | over
+let screen = 'start'; // start | play | cards | pause | over
 let last = 0;
 let pending = 0;
 let toastT = 0;
@@ -65,10 +66,24 @@ const stats = createAnalytics({
   screen: () => `${window.screen.width}x${window.screen.height}`,
 });
 
+// Phones where touches start but never become a throw: count what the browser sends,
+// and after many touches without one, tell the anonymous error report (src/oops.js).
+const tries = { down: 0, move: 0, up: 0, cancel: 0, type: '' };
+for (const t of ['down', 'move', 'up', 'cancel']) {
+  canvas.addEventListener(`pointer${t}`, (e) => {
+    if (screen !== 'play') return;
+    tries[t] += 1;
+    tries.type = e.pointerType;
+    if (t === 'down' && tries.down === 8) globalThis.__eggOops?.report('nothrow', tries.type, `down ${tries.down} move ${tries.move} up ${tries.up} cancel ${tries.cancel}`, saved.easy ? 'easy' : '');
+  });
+}
 const input = createInput(canvas, {
   active: () => screen === 'play',
   flip: () => side.right !== !!game.across, // the building across the street is on the other side of the screen
-  onThrow: (aim) => throwEgg(game, aim.angle, aim.power),
+  onThrow: (aim) => {
+    tries.down = 0;
+    throwEgg(game, aim.angle, aim.power);
+  },
   // Accessible mode: a tap on a spot throws there, no dragging needed.
   onTap(x, y) {
     if (!saved.easy) return;
@@ -81,6 +96,7 @@ const input = createInput(canvas, {
       if (screen === 'play') pause();
       else if (screen === 'pause') resume();
     }
+    if (screen === 'cards' && /^(Digit|Numpad)[123]$/.test(code)) pickCard(Number(code.at(-1)) - 1);
     if (code === 'KeyW') run('up');
     if (code === 'KeyS') run('down');
     if (code === 'KeyH') run('heli');
@@ -135,12 +151,12 @@ function save() {
 
 function show(name) {
   screen = name;
-  for (const id of ['start', 'pause', 'over']) $(id).hidden = id !== name;
+  for (const id of ['start', 'cards', 'pause', 'over']) $(id).hidden = id !== name;
   $('hud').hidden = name === 'start';
   $('btn-pause').hidden = name !== 'play';
   $('hud').inert = name !== 'play';
   if (name === 'play') canvas.focus({ preventScroll: true });
-  else $(name).querySelector('.primary').focus({ preventScroll: true });
+  else $(name).querySelector('.primary')?.focus({ preventScroll: true });
 }
 
 // Phones only: their own share sheet. Browsers without one get the text copied.
@@ -153,7 +169,7 @@ function share() {
   }
   const text = result ? T.duel.share[result](game.score, duel.score) : T.shareText(game.score, world(), game.rules.floor + 1);
   // A lost duel passes on the score that still stands.
-  const offer = result === 'lost' ? duel : { world: world(), easy: saved.easy, seed: game.seed, score: game.score };
+  const offer = result === 'lost' ? duel : { world: world(), easy: saved.easy, cards: !!game.cards, seed: game.seed, score: game.score };
   stats.event('egg_share', { world: world(), duel: !!duel, daily: 'none' });
   return send(text, page() + writeDuel(offer));
 }
@@ -202,7 +218,7 @@ function newRound() {
       save();
     }
   }
-  game = round ? createGame(round.seed, round.world, round.twist, [], true) : createGame(duel ? duel.seed : newSeed(), world(), null, cupboard(), true);
+  game = round ? createGame(round.seed, round.world, round.twist, [], true) : createGame(duel ? duel.seed : newSeed(), world(), null, cupboard(), true, !duel || duel.cards); // a duel: upgrades only if the friend had them
   if (saved.easy) game.ice.need = RULES.ice.easy; // tapping a spot aims better than a drag
   renderer.reset();
   pending = 0;
@@ -244,7 +260,45 @@ function pause() {
   input.cancel();
   $('btn-restart').hidden = !!round && triesLeft() <= 0;
   $('btn-restart').textContent = round ? T.daily.again(Math.min(TRIES, state().tries + 1), TRIES) : T.fromStart;
+  const mine = Object.keys(game.cards ?? {});
+  $('pause-cards').hidden = !mine.length;
+  $('pause-cards').textContent = mine.length ? T.cards.mine(mine.map((id) => T.cards[id][0] + (game.cards[id] > 1 ? ` ×${game.cards[id]}` : '')).join(', ')) : '';
   show('pause');
+}
+
+// A new level: one of three upgrades, and the street waits.
+const cardButtons = [1, 2, 3].map((n) => $(`btn-card-${n}`));
+const SVG = 'http://www.w3.org/2000/svg';
+function openCards() {
+  input.cancel();
+  $('cards-title').textContent = T.cards.title(game.level);
+  $('cards-note').hidden = !bossLevel(game);
+  $('cards-note').textContent = T.cards.note;
+  cardButtons.forEach((b, i) => {
+    const id = game.offer[i];
+    b.hidden = !id;
+    if (!id) return;
+    const next = count(game, id) + 1;
+    const icon = document.createElementNS(SVG, 'svg');
+    const use = document.createElementNS(SVG, 'use');
+    icon.setAttribute('aria-hidden', 'true');
+    use.setAttribute('href', `#card-${id}`);
+    icon.append(use);
+    const line = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+    b.replaceChildren(icon, line('strong', T.cards[id][0]), line('span', T.cards[id][1](next)));
+    if (CARDS[id].times > 1 && CARDS[id].times < Infinity) b.append(line('small', T.cards.times(next, CARDS[id].times)));
+    b.disabled = true; // a finger still throwing must not choose
+  });
+  show('cards');
+  setTimeout(() => {
+    for (const b of cardButtons) b.disabled = false;
+    if (screen === 'cards') cardButtons[0].focus({ preventScroll: true });
+  }, 400);
+}
+function pickCard(i) {
+  if (screen !== 'cards' || cardButtons[i].disabled || !choose(game, game.offer[i])) return;
+  audio.play('card');
+  show('play');
 }
 function resume() {
   audio.unlock();
@@ -311,6 +365,8 @@ function finish() {
     attempt: round ? state().tries : 0,
     ammo: game.special ?? 'none',
     specials: s.specials,
+    bosses: s.bosses,
+    cards: Object.entries(game.cards ?? {}).map(([id, n]) => `${id}${n}`).sort().join(' ') || 'none',
   });
 }
 function dailyEnd(record) {
@@ -372,7 +428,7 @@ function handle(e) {
   }
   if (e.stopped) audio.play('stopped');
   if (['hit', 'pop', 'escape'].includes(e.type)) keepBest();
-  if (e.type === 'enter') $('say').textContent = T.alarm(e.who, escapes(game), game.escapeCost); // seen in the panel, heard by screen readers
+  if (e.type === 'enter') $('say').textContent = T.alarm(e.who, escapes(game), priceOf(game)); // seen in the panel, heard by screen readers
   if (e.type === 'escape' || e.type === 'over') $('say').textContent = '';
   if (e.type === 'fooled') toast(T.fooled[e.who]);
   if (e.type === 'police') toast(T.police);
@@ -397,8 +453,19 @@ function handle(e) {
   }
   if (e.type === 'filmed') toast(T.filmed);
   if (e.type === 'gift') toast(T.gift);
+  if (e.type === 'carton') toast(T.bigCarton(e.eggs));
   if (e.type === 'level') toast(e.climbed ? T.climbed(e.floor + 1) : T.harder);
+  if (e.type === 'newcomer') announce(T.newcomer[e.who]);
+  if (e.type === 'boss') announce(T.boss.here(e.nth));
+  if (['whistle', 'hushed', 'whistled', 'rage', 'beaten'].includes(e.type)) announce(T.boss[e.type]);
+  if (e.type === 'soaked') announce(T.soaked);
+  if (e.type === 'dodged') toast(T.dodged);
   if (e.type === 'over') finish();
+}
+// On the screen, and for screen readers at once.
+function announce(text) {
+  toast(text);
+  $('say').textContent = text;
 }
 
 // Write to the page only when the text really changed.
@@ -418,13 +485,19 @@ function hud() {
   put('best', duel ? T.duel.toBeat(target - game.score) : beaten ? goal[0] : goal[1](target - game.score));
   $('race-bar').style.transform = `scaleX(${target ? Math.min(1, game.score / target) : 0})`;
   $('box').classList.toggle('gold', beaten);
-  put('goal', T.goal(Math.max(1, game.rules.quota - game.levelHits)));
-  $('progress').style.transform = `scaleX(${Math.min(1, game.levelHits / game.rules.quota)})`;
+  const boss = bossOf(game);
+  const done = bossLevel(game) ? (boss ? boss.hits / boss.need : 0) : game.levelHits / game.rules.quota;
+  put('goal', !bossLevel(game) ? T.goal(Math.max(1, game.rules.quota - game.levelHits)) : boss ? T.boss.goal(boss.need - boss.hits) : T.boss.coming);
+  $('progress').style.transform = `scaleX(${Math.min(1, done)})`;
   const box = $('carton');
   box.classList.toggle('free', game.free > 0);
   const label = game.free > 0 ? T.freeEggs : game.reload > 0 ? T.reloading : T.eggs(game.eggsLeft);
   if (box.getAttribute('aria-label') !== label) box.setAttribute('aria-label', label);
-  [...box.children].forEach((el, i) => el.classList.toggle('used', i >= game.eggsLeft));
+  box.classList.toggle('big', game.carton > RULES.eggs);
+  [...box.children].forEach((el, i) => {
+    el.hidden = i >= game.carton;
+    el.classList.toggle('used', i >= game.eggsLeft && i < game.carton);
+  });
   box.classList.toggle('loading', game.reload > 0);
   // The run of direct hits toward an ice egg: one pip per hit, all blue when it is in the hand.
   const run = $('streak');
@@ -463,18 +536,19 @@ function escapePanel() {
   $('escape').hidden = !open;
   if (!open) return;
   put('escape-title', T.inside[who.type]);
-  $('escape-bar').style.transform = `scaleX(${Math.max(0, who.timer / RULES.stairs[who.goal])})`;
+  $('escape-bar').style.transform = `scaleX(${Math.max(0, who.timer / who.climb)})`;
   for (const way of ['up', 'down', 'heli']) {
     const b = $(`btn-${way}`);
     b.hidden = !ways[way];
     const missing = way === 'heli' ? ways.heliMissing : ways.missing;
     b.disabled = missing > 0;
-    const price = T.price(game.escapeCost + (way === 'heli' ? RULES.heliExtra : 0), missing);
-    if (b.dataset.price === price) continue;
-    b.dataset.price = price;
+    const price = T.price(priceOf(game, way === 'heli' ? RULES.heliExtra : 0), missing);
+    const name = way === 'heli' && game.across ? T.escape.home : T.escape[way]; // across the street it flies us home
+    if (b.dataset.price === price && b.dataset.name === name) continue;
+    Object.assign(b.dataset, { price, name });
     const small = document.createElement('small');
     small.textContent = price;
-    b.replaceChildren(T.escape[way], small);
+    b.replaceChildren(name, small);
   }
 }
 
@@ -530,16 +604,17 @@ function frame(now) {
     }
     for (const e of game.events.splice(0)) handle(e);
     if (screen === 'play') heartbeat(dt);
+    if (screen === 'play' && game.offer) openCards();
   }
-  if (screen !== 'pause') toastT = Math.max(0, toastT - dt);
+  if (screen !== 'pause' && screen !== 'cards') toastT = Math.max(0, toastT - dt);
   $('toast').classList.toggle('on', toastT > 0 && screen === 'play');
-  renderer.draw(game, screen === 'pause' || freeze > 0 ? 0 : dt, screen === 'play' ? input.aim() : null);
+  renderer.draw(game, screen === 'pause' || screen === 'cards' || freeze > 0 ? 0 : dt, screen === 'play' ? input.aim() : null);
   if (screen !== 'start') hud();
   escapePanel();
   requestAnimationFrame(frame);
 }
 
-for (let i = 0; i < RULES.eggs; i++) $('carton').append(document.createElement('i'));
+for (let i = 0; i < MOST_EGGS; i++) $('carton').append(document.createElement('i'));
 $('btn-play').addEventListener('click', newRound);
 $('btn-again').addEventListener('click', newRound);
 $('btn-share').addEventListener('click', share);
@@ -558,6 +633,7 @@ $('btn-special').addEventListener('click', () => {
 
 addEventListener('hashchange', () => location.reload()); // another challenge opened in this tab
 for (const a of document.querySelectorAll('a[hreflang]')) a.addEventListener('click', () => (a.hash = location.hash)); // a friend's link keeps working in the other language
+cardButtons.forEach((b, i) => b.addEventListener('click', () => pickCard(i)));
 $('btn-resume').addEventListener('click', resume);
 $('btn-pause').addEventListener('click', pause);
 $('btn-up').addEventListener('click', () => run('up'));
@@ -616,6 +692,8 @@ stats.pageview();
 requestAnimationFrame(frame);
 
 // Lets automated checks on this machine read and drive the round.
+globalThis.__eggOops?.ready(); // up and running: no "did not start" report
+
 if (['localhost', '127.0.0.1'].includes(location.hostname)) {
   globalThis.__egg = {
     toScreen: renderer.toScreen,

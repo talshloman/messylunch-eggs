@@ -1,5 +1,6 @@
 // Game rules only: no DOM, no drawing, no clock. Same seed + same inputs = same game.
-import { WORLD, WORLDS, RULES, PEOPLE, AIR, SPECIALS, rulesFor } from './config.js';
+import { WORLD, WORLDS, RULES, PEOPLE, AIR, SPECIALS, GUESTS, BOSS, rulesFor } from './config.js';
+import { offer, cartonOf, reloadTime, stairsTime, callTime, slipTime, priceOf, doubled } from './cards.js';
 import { airY, touchesAir, nextFlight, flightGap, makeFlight, follow, glide, tickDrone, popped, giveEggs, spill } from './air.js';
 
 export function random(seed) {
@@ -18,8 +19,9 @@ const passerBy = (g) => random(Math.imul(g.seed ^ g.passed++, 0x9e3779b1));
 
 // twist: what is special about a daily street, or null
 // cupboard: what this round brings from the cupboard, in order (['sticky', 'balloon', 'tomato']), or one kind three times
-// heli: a building across the street, reached by helicopter from the top floor (one player only)
-export function createGame(seed = 1, world = 'street', twist = null, cupboard = [], heli = false) {
+// heli: the whole game for one player: the building across, winds, newcomers and the commander
+// cards: an upgrade to choose at every new level
+export function createGame(seed = 1, world = 'street', twist = null, cupboard = [], heli = false, cards = false) {
   const kinds = (typeof cupboard === 'string' ? Array(SPECIALS.perRound).fill(cupboard) : cupboard ?? []).filter((k) => SPECIALS.order.includes(k));
   const g = {
     world: WORLDS[world] ? world : 'street',
@@ -34,6 +36,7 @@ export function createGame(seed = 1, world = 'street', twist = null, cupboard = 
     rules: rulesFor(1, twist),
     score: 0,
     levelHits: 0,
+    carton: RULES.eggs, // eggs in a full carton; bigger from RULES.bigCarton.from
     eggsLeft: RULES.eggs,
     reload: 0,
     gap: 0,
@@ -62,10 +65,19 @@ export function createGame(seed = 1, world = 'street', twist = null, cupboard = 
     ice: { on: !!heli, need: RULES.ice.streak, streak: 0, ready: false }, // direct hits in a row earn an ice egg
     frozen: 0, // seconds the street stays frozen
     glue: [], // sticky patches on the pavement: { x, t }
+    cards: cards ? {} : null, // upgrades picked so far: { id: times }
+    offer: null, // cards to choose from: the game waits
+    cardRand: random(seed ^ 0x71c3a5e9),
+    throws: 0, // from the carton, counted for double throws
+    next: null, // the newcomer who opens this level
+    known: {}, // newcomers already announced
+    bossIn: 0, // seconds until the commander comes
+    beaten: false, // the commander of this level
+    shots: [], // tomatoes on their way to our balcony: { x, y, tx, ty, t, time, floor }
     events: [], // the caller drains this every frame
     over: null,
     nextId: 1,
-    stats: { thrown: 0, hits: 0, blocked: 0, calls: 0, callsStopped: 0, police: 0, tricks: 0, escapes: 0, helis: 0, ices: 0, bestStreak: 0, drones: 0, planes: 0, farthest: 0, specials: 0 },
+    stats: { thrown: 0, hits: 0, blocked: 0, calls: 0, callsStopped: 0, police: 0, tricks: 0, escapes: 0, helis: 0, ices: 0, bosses: 0, soaked: 0, bestStreak: 0, drones: 0, planes: 0, farthest: 0, specials: 0 },
   };
   for (const [x, dir] of [[620, -1], [880, 1]]) addPerson(g, 'walker', x, dir, passerBy(g));
   return g;
@@ -77,7 +89,11 @@ export const hand = (g) => ({ x: WORLD.handX, y: WORLD.handY[g.rules.floor] });
 export const multiplier = (x) => 1 + Math.max(0, Math.floor((x - WORLD.handX) / RULES.distanceStep));
 export const throwSpeed = (power) => WORLD.minThrow + (WORLD.maxThrow - WORLD.minThrow) * clamp(power, 0, 1);
 const CALM = new Set(['flee', 'inside', 'search', 'leave']);
-export const isThreat = (p) => p.state === 'angry' || (p.type === 'police' && !CALM.has(p.state));
+const HUNTERS = new Set(['police', 'detective', 'boss']); // on their way to us from the start
+export const isThreat = (p) => p.state === 'angry' || (HUNTERS.has(p.type) && !CALM.has(p.state));
+// The commander on the street or on the stairs, or null.
+export const bossOf = (g) => g.people.find((p) => p.type === 'boss' && p.state !== 'flee') ?? null;
+export const bossLevel = (g) => g.heli && g.rules.boss > 0;
 
 // Whoever is on the stairs to the balcony we are on, the closest first.
 export const intruder = (g) =>
@@ -90,8 +106,8 @@ export function escapes(g) {
     up: open && g.rules.floor < WORLD.handY.length - 1,
     down: open && g.rules.floor > 0,
     heli: open && g.heliReady && g.rules.floor === WORLD.handY.length - 1,
-    missing: Math.max(0, g.escapeCost - g.score), // points still needed
-    heliMissing: Math.max(0, g.escapeCost + RULES.heliExtra - g.score),
+    missing: Math.max(0, priceOf(g) - g.score), // points still needed
+    heliMissing: Math.max(0, priceOf(g, RULES.heliExtra) - g.score),
   };
 }
 
@@ -99,7 +115,7 @@ export function escape(g, way) {
   const can = escapes(g);
   if (way === 'heli') return heli(g, can);
   if (!can[way] || can.missing) return false;
-  const cost = g.escapeCost;
+  const cost = priceOf(g);
   g.score -= cost;
   g.escapeCost += RULES.escapeStep;
   g.stats.escapes += 1;
@@ -112,13 +128,17 @@ export function escape(g, way) {
 // To the building across. Whoever is on our stairs stays in the old building.
 function heli(g, can) {
   if (!can.heli || can.heliMissing) return false;
-  const cost = g.escapeCost + RULES.heliExtra;
+  const cost = priceOf(g, RULES.heliExtra);
   g.score -= cost;
   g.escapeCost += RULES.escapeStep;
   g.stats.escapes += 1;
   g.stats.helis += 1;
   g.heliReady = false;
-  for (const p of g.people) if (p.state === 'inside' || p.state === 'search') p.gone = true;
+  for (const p of g.people) {
+    if (p.state !== 'inside' && p.state !== 'search') continue;
+    if (p.type === 'boss') out(g, p); // he does not give up
+    else p.gone = true;
+  }
   g.people = g.people.filter((p) => !p.gone);
   goTo(g, g.rules.floor, 'heli', RULES.heliTime);
   g.move.crossed = false;
@@ -132,11 +152,15 @@ function cross(g) {
   g.across = !g.across;
   g.eggs = [];
   g.air = [];
+  g.shots = [];
   for (const p of g.people) {
     p.x = WORLD.across - p.x;
     p.dir = -p.dir;
-    if (isThreat(p)) {
-      p.state = p.type === 'police' ? 'leave' : 'walk';
+    if (p.type === 'boss' && p.state !== 'flee') {
+      p.state = 'leave'; // looks around, then comes after us here too
+      p.dir = 1;
+    } else if (isThreat(p)) {
+      p.state = HUNTERS.has(p.type) ? 'leave' : 'walk';
       p.timer = 0;
       p.dir = 1; // back toward the old building
     }
@@ -254,6 +278,9 @@ export function addPerson(g, type, x, dir, rand = g.rand) {
     look: Math.floor(rand() * 1000),
     walked: 0,
   };
+  if (type === 'police' && g.heli && rand() < (g.rules.shields ?? 0)) p.shield = true;
+  if (type === 'neighbor') p.rest = 1.5;
+  if (type === 'boss') Object.assign(p, { need: BOSS.hits + BOSS.more * g.rules.boss, rest: BOSS.whistle.every, shield: g.rules.boss > 1, speed: bossSpeed(g, { hits: 0 }) });
   g.people.push(p);
   return p;
 }
@@ -262,7 +289,7 @@ export function addPerson(g, type, x, dir, rand = g.rand) {
 export function throwEgg(g, angle, power) {
   const special = g.armed && g.specialsLeft > 0;
   const ice = !special && g.ice.ready;
-  if (g.over || g.climb > 0 || g.gap > 0 || (!special && !ice && (g.reload > 0 || g.eggsLeft <= 0))) return false;
+  if (g.over || g.offer || g.climb > 0 || g.gap > 0 || (!special && !ice && (g.reload > 0 || g.eggsLeft <= 0))) return false;
   const from = hand(g);
   const v = throwSpeed(power);
   g.eggs.push({ x: from.x, y: from.y, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, age: 0, kind: special ? g.cupboard[0] : ice ? 'ice' : 'egg' });
@@ -287,6 +314,7 @@ export function throwEgg(g, angle, power) {
     emit(g, 'throw', { kind });
     return true;
   }
+  if (doubled(g)) g.eggs.push({ x: from.x, y: from.y, vx: Math.cos(angle) * v * 1.09, vy: Math.sin(angle) * v * 1.09 + 26, age: 0, kind: 'egg', extra: true });
   if (g.free <= 0) g.eggsLeft -= 1;
   g.gap = RULES.throwGap;
   g.stats.thrown += 1;
@@ -304,15 +332,15 @@ export function arm(g) {
 }
 
 export function startReload(g) {
-  if (g.over || g.reload > 0 || g.eggsLeft === RULES.eggs) return false;
+  if (g.over || g.reload > 0 || g.eggsLeft === g.carton) return false;
   g.eggsLeft = 0;
-  g.reload = RULES.reloadTime;
+  g.reload = reloadTime(g);
   emit(g, 'reload');
   return true;
 }
 
 export function step(g, dt) {
-  if (g.over) return;
+  if (g.over || g.offer) return; // choosing an upgrade: everything waits
   g.time += dt;
   g.gap = Math.max(0, g.gap - dt);
   g.free = Math.max(0, g.free - dt);
@@ -320,7 +348,7 @@ export function step(g, dt) {
     g.reload -= dt;
     if (g.reload <= 0) {
       g.reload = 0;
-      g.eggsLeft = RULES.eggs;
+      g.eggsLeft = g.carton;
       emit(g, 'reloaded');
     }
   }
@@ -337,7 +365,8 @@ export function step(g, dt) {
   }
   for (const e of g.eggs) moveEgg(g, e, dt);
   g.eggs = g.eggs.filter((e) => !e.gone);
-  if (frozen) return;
+  if (frozen || g.offer) return;
+  shots(g, dt);
   for (const patch of g.glue) patch.t -= dt;
   g.glue = g.glue.filter((patch) => patch.t > 0);
   for (const p of g.people) {
@@ -345,20 +374,32 @@ export function step(g, dt) {
     if (g.over) return;
   }
   const edge = (g.climb > 0 ? Math.max(...WORLD.viewW) : viewWidth(g)) + 160; // nobody vanishes while the view moves
-  g.people = g.people.filter((p) => p.x > -130 && p.x < edge);
+  g.people = g.people.filter((p) => (p.x > -130 && p.x < edge) || (p.type === 'boss' && p.state !== 'flee'));
 }
 
 function spawn(g, dt) {
   const r = g.rules;
   const right = viewWidth(g) + 60;
+  if (g.bossIn > 0 && (g.bossIn -= dt) <= 0) {
+    g.bossIn = 0;
+    const boss = addPerson(g, 'boss', right, -1);
+    emit(g, 'boss', { nth: r.boss, need: boss.need });
+  }
   g.spawnIn -= dt;
   if (g.spawnIn <= 0) {
     const rand = passerBy(g);
     g.spawnIn = r.spawnEvery * (0.6 + rand() * 0.8);
     if (g.people.filter((p) => p.type !== 'police').length < RULES.maxPeople + (g.twist?.people ?? 0)) {
       const roll = rand();
-      const type = roll < r.mix.granny ? 'granny' : roll < r.mix.granny + r.mix.suit ? 'suit' : 'walker';
-      const fromRight = rand() < 0.6;
+      let type = roll < r.mix.granny ? 'granny' : roll < r.mix.granny + r.mix.suit ? 'suit' : 'walker';
+      let fromRight = rand() < 0.6;
+      const guest = g.heli && newcomer(g, rand());
+      if (guest) {
+        type = guest;
+        fromRight ||= type === 'detective'; // the other way he would be at the door at once
+        if (!g.known[type]) emit(g, 'newcomer', { who: type });
+        g.known[type] = true;
+      }
       const p = addPerson(g, type, fromRight ? right : -60, fromRight ? -1 : 1, rand);
       if (g.twist?.umbrellas) p.umbrella ||= rand() < g.twist.umbrellas;
     }
@@ -381,10 +422,26 @@ function spawn(g, dt) {
       waiting.push(t - dt);
       continue;
     }
-    addPerson(g, 'police', right, -1);
+    const officer = addPerson(g, 'police', right, -1);
     emit(g, 'police');
+    if (officer.shield && !g.known.shield) {
+      g.known.shield = true;
+      emit(g, 'newcomer', { who: 'shield' });
+    }
   }
   g.policeIn = waiting;
+}
+
+// Somebody new instead of a usual passer-by. A new kind opens its first level.
+function newcomer(g, roll) {
+  const first = g.next;
+  g.next = null;
+  if (first) return first;
+  for (const { type, share, most } of g.rules.guests ?? []) {
+    if (roll < share) return g.people.filter((p) => p.type === type).length < most ? type : null;
+    roll -= share;
+  }
+  return null;
 }
 
 // ---------- in the air ----------
@@ -441,7 +498,7 @@ function pop(g, a, e) {
 
 function sendPolice(g, delay) {
   const active = g.people.filter((p) => p.type === 'police' && p.state !== 'flee' && p.state !== 'leave').length;
-  if (active + g.policeIn.length < RULES.maxPolice) g.policeIn.push(delay);
+  if (active + g.policeIn.length < (g.rules.maxPolice ?? RULES.maxPolice)) g.policeIn.push(delay);
 }
 
 function moveEgg(g, e, dt) {
@@ -479,6 +536,13 @@ function moveEgg(g, e, dt) {
       landed(g, e, true);
       return;
     }
+    const dog = (e.kind ?? 'egg') === 'egg' && g.people.find((p) => p.type === 'dog' && catches(p, e));
+    if (dog) {
+      e.gone = true;
+      landed(g, e, true);
+      feed(g, dog, e);
+      return;
+    }
     const target = g.people.find((p) => canBeHit(p) && touches(e, p));
     if (target) {
       e.gone = true;
@@ -495,7 +559,7 @@ function moveEgg(g, e, dt) {
         emit(g, 'glue', { x: e.x });
       }
       emit(g, 'miss', { x: e.x, gift: !!e.gift, kind: e.kind });
-      if (!e.gift) witness(g, e.x, null); // nobody blames us for the plane's load
+      if (!e.gift && !e.extra) witness(g, e.x, null); // nobody blames us for the plane's load
       return;
     }
   }
@@ -514,7 +578,7 @@ function burst(g, e, first, y) {
 // How an aimed egg ended: a direct hit adds to the run, anything else ends it.
 // A run long enough earns an ice egg; the ice egg itself and the plane's load do not count.
 function landed(g, e, struck) {
-  if (!g.ice.on || e.gift || e.kind === 'ice') return;
+  if (!g.ice.on || e.gift || e.extra || e.kind === 'ice') return;
   if (!struck) {
     g.ice.streak = 0;
     return;
@@ -552,6 +616,7 @@ function award(g, p, e, base) {
   g.levelHits += 1;
   g.quiet = 0;
   if (e.gift) return { points, mult }; // not our aim
+  if (e.extra) g.stats.thrown += 1; // the second egg of a double throw counts only when it hits
   g.stats.hits += 1;
   g.stats.farthest = Math.max(g.stats.farthest, Math.round(p.x - WORLD.handX));
   return { points, mult };
@@ -563,11 +628,21 @@ function hit(g, p, e) {
   if (p.umbrella && e.kind !== 'tomato') { // a tomato goes straight through
     p.umbrella = false;
     if (!e.gift) g.stats.blocked += 1;
+    if (e.extra) g.stats.thrown += 1;
     emit(g, 'block', at);
     if (!e.gift) witness(g, p.x, null);
     return false;
   }
   if (p.umbrella) p.umbrella = false;
+  if (p.shield && e.kind !== 'tomato') {
+    p.shield = false;
+    if (!e.gift) g.stats.blocked += 1;
+    if (e.extra) g.stats.thrown += 1;
+    emit(g, 'block', { ...at, shield: true });
+    return false;
+  }
+  p.shield = false;
+  if (p.type === 'boss') return punch(g, p, e, at);
   p.hits += p.type === 'police' && e.kind === 'tomato' ? 2 : 1;
   p.hits = Math.min(p.hits, def.hits ?? p.hits);
   p.splats += 1;
@@ -581,7 +656,7 @@ function hit(g, p, e) {
     } else {
       p.state = 'slip';
       p.dir = -1; // an officer who was leaving is after us again
-      p.timer = RULES.policeSlip;
+      p.timer = slipTime(g);
     }
     emit(g, 'hit', { ...at, ...won, last });
   } else if (p.type === 'suit' && p.state !== 'angry' && !e.gift) { // a present makes nobody angry at us
@@ -597,10 +672,99 @@ function hit(g, p, e) {
     const won = award(g, p, e, p.state === 'angry' ? def.secondPoints : def.points);
     emit(g, 'hit', { ...at, ...won, stopped });
     flee(p);
+    if (p.type === 'courier') { // the parcel is ours: a full carton at once
+      g.reload = 0;
+      g.eggsLeft = g.carton;
+      emit(g, 'parcel');
+    }
   }
   if (!e.gift) witness(g, p.x, p);
   checkLevel(g);
   return true;
+}
+
+// ---------- the hungry dog ----------
+const catches = (p, e) => p.state === 'walk' && !(p.rest > 0) && e.y < PEOPLE.dog.high && e.y > 0 && Math.abs(e.x - p.x) < PEOPLE.dog.reach && e.vy < 0;
+
+function feed(g, p, e) {
+  const def = PEOPLE.dog;
+  p.hits += 1;
+  p.rest = def.rest;
+  p.leap = { x: e.x - p.x, y: e.y }; // for the drawing
+  const full = p.hits >= def.hits;
+  emit(g, 'hit', { x: e.x, y: e.y, who: 'dog', id: p.id, from: Math.sign(e.vx) || 1, trick: !!e.bounced, kind: 'egg', ...award(g, p, e, def.points), full });
+  if (full) flee(p);
+  checkLevel(g);
+}
+
+// ---------- the commander ----------
+const bossSpeed = (g, p) => PEOPLE.boss.speed * (0.9 + 0.1 * g.rules.boss) * (p.hits * 2 >= p.need ? BOSS.rage : 1);
+
+function punch(g, p, e, at) {
+  const def = PEOPLE.boss;
+  const calm = p.hits * 2 < p.need;
+  p.hits = Math.min(p.need, p.hits + (e.kind === 'tomato' ? 2 : 1));
+  p.splats = Math.min(6, p.splats + 1);
+  if (e.kind === 'sticky') stick(g, p);
+  const last = p.hits >= p.need;
+  const stopped = p.state === 'whistle';
+  emit(g, 'hit', { ...at, ...award(g, p, e, last ? def.lastPoints : def.points), last });
+  if (last) return defeat(g, p);
+  if (stopped) emit(g, 'hushed', { x: p.x });
+  if (p.state !== 'leave') {
+    p.state = 'reel';
+    p.timer = BOSS.reel;
+  }
+  p.x = Math.min(Math.max(p.x, viewWidth(g) - 40), p.x + BOSS.back);
+  if (calm && p.hits * 2 >= p.need) {
+    p.speed = bossSpeed(g, p);
+    p.shield = g.rules.boss > 1;
+    emit(g, 'rage', { x: p.x });
+  }
+  return true;
+}
+
+// His officers run away with him.
+function defeat(g, p) {
+  flee(p);
+  g.beaten = true;
+  g.stats.bosses += 1;
+  g.policeIn = [];
+  for (const o of g.people) {
+    if (o.type !== 'police') continue;
+    if (o.state === 'inside' || o.state === 'search') out(g, o);
+    else flee(o);
+  }
+  emit(g, 'beaten', { nth: g.rules.boss });
+  checkLevel(g);
+  return true;
+}
+
+// Out of our building, back to the street.
+function out(g, p) {
+  p.state = HUNTERS.has(p.type) ? 'leave' : 'walk';
+  p.timer = 0;
+  p.x = WORLD.stairsX;
+  p.dir = 1;
+  p.speed = p.type === 'boss' ? bossSpeed(g, p) * 2 : PEOPLE[p.type].speed * g.rules.speed;
+}
+
+// ---------- the neighbour's tomatoes ----------
+function shots(g, dt) {
+  for (const s of g.shots) {
+    s.t += dt;
+    if (s.t < s.time) continue;
+    s.gone = true;
+    if (g.climb > 0 || s.floor !== g.rules.floor) {
+      emit(g, 'dodged');
+      continue;
+    }
+    g.stats.soaked += 1;
+    g.eggsLeft = 0; // the carton fell: a new one, please
+    g.reload = reloadTime(g);
+    emit(g, 'soaked', { x: s.tx, y: s.ty });
+  }
+  g.shots = g.shots.filter((s) => !s.gone);
 }
 
 function stick(g, p) {
@@ -632,7 +796,7 @@ function witness(g, x, except) {
     if (Math.abs(p.x - x) > RULES.witnessRadius) continue;
     if (g.rand() >= g.rules.callChance * PEOPLE[p.type].calls) continue;
     p.state = 'call';
-    p.timer = g.rules.callTime;
+    p.timer = callTime(g);
     callers += 1;
     g.stats.calls += 1;
     emit(g, 'call', { x: p.x, id: p.id });
@@ -649,9 +813,28 @@ function movePerson(g, p, dt) {
     }
     return;
   }
-  if (p.state === 'slip') {
+  if (p.rest > 0) p.rest -= dt;
+  if (p.state === 'slip' || p.state === 'reel') {
     p.timer -= dt;
     if (p.timer <= 0) p.state = 'walk';
+    return;
+  }
+  if (p.state === 'aim') {
+    p.timer -= dt;
+    if (p.timer > 0) return;
+    p.state = 'walk';
+    p.rest = PEOPLE.neighbor.rest;
+    const to = hand(g);
+    g.shots.push({ x: p.x, y: PEOPLE.neighbor.h, tx: to.x - 30, ty: to.y, t: 0, time: PEOPLE.neighbor.flight, floor: g.rules.floor });
+    emit(g, 'thrownBack', { x: p.x });
+    return;
+  }
+  if (p.state === 'whistle') {
+    p.timer -= dt;
+    if (p.timer > 0) return;
+    p.state = 'walk';
+    for (let i = 0; i < Math.min(3, g.rules.boss); i++) sendPolice(g, 0.4 + i * 1.3);
+    emit(g, 'whistled');
     return;
   }
   if (p.state === 'angry' && p.timer > 0) {
@@ -669,12 +852,32 @@ function movePerson(g, p, dt) {
     stick(g, p);
     return;
   }
+  const inView = p.x > WORLD.handX + 120 && p.x < viewWidth(g) - 50; // only where the player can answer
+  if (p.type === 'neighbor' && p.state === 'walk' && !(p.rest > 0) && inView && g.climb <= 0) {
+    p.state = 'aim';
+    p.timer = PEOPLE.neighbor.aim;
+    p.dir = -1; // faces us
+    emit(g, 'aim', { x: p.x });
+    return;
+  }
+  if (p.type === 'boss' && p.state === 'walk' && !(p.rest > 0) && inView) {
+    p.state = 'whistle';
+    p.timer = BOSS.whistle.time;
+    p.rest = BOSS.whistle.every + BOSS.whistle.time;
+    emit(g, 'whistle', { x: p.x });
+    return;
+  }
   p.x += p.dir * p.speed * dt;
   p.walked += p.speed * dt;
+  if (p.type === 'boss' && p.state === 'leave' && p.x >= BOSS.turn) {
+    p.state = 'walk';
+    p.dir = -1;
+    p.speed = bossSpeed(g, p);
+  }
   if (isThreat(p) && p.x <= WORLD.doorX) {
     p.state = 'inside';
     p.goal = g.rules.floor; // heads for the balcony we are on now
-    p.timer = RULES.stairs[p.goal];
+    p.timer = p.climb = stairsTime(g, p.goal);
     emit(g, 'enter', { who: p.type });
   }
 }
@@ -696,21 +899,25 @@ function indoors(g, p, dt) {
     emit(g, 'fooled', { who: p.type });
   } else {
     // nobody here: back to strolling, away from the building
-    p.state = p.type === 'police' ? 'leave' : 'walk';
-    p.timer = 0;
-    p.x = WORLD.stairsX;
-    p.dir = 1;
-    p.speed = PEOPLE[p.type].speed * g.rules.speed;
+    out(g, p);
   }
 }
 
 function checkLevel(g) {
-  if (g.levelHits < g.rules.quota) return;
+  if (bossLevel(g) ? !g.beaten : g.levelHits < g.rules.quota) return;
   const before = g.rules.floor;
   g.level += 1;
   g.levelHits = 0;
   g.rules = { ...rulesFor(g.level, g.twist), floor: before };
-  g.eggsLeft = RULES.eggs;
+  g.beaten = false;
+  g.bossIn = bossLevel(g) ? BOSS.delay : 0;
+  g.next = (g.heli && GUESTS.find((k) => k.from === g.level)?.type) || null;
+  if (g.carton < cartonOf(g)) {
+    g.carton = cartonOf(g);
+    emit(g, 'carton', { eggs: g.carton });
+  }
+  g.eggsLeft = g.carton;
+  if (g.heli) g.heliReady = true; // the helicopter is back for us every new level, also to fly home
   g.reload = 0;
   const { fresh } = g.rules.air; // a new kind shows itself first, once the climb is over
   if (fresh) {
@@ -721,4 +928,5 @@ function checkLevel(g) {
   const climbed = before < WORLD.handY.length - 1; // one floor up from wherever we are
   if (climbed) goTo(g, before + 1, 'stairs', RULES.climbTime);
   emit(g, 'level', { level: g.level, climbed, floor: g.rules.floor });
+  if (g.cards) g.offer = offer(g);
 }
