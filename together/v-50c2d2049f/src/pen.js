@@ -41,12 +41,24 @@ export function joint(ax, ay, bx, by, upper, lower, bend) {
   return [ax + ux * along - uy * out, ay + uy * along + ux * out];
 }
 
+// A colour with some white in it. See-through strokes cost a tablet over 20 times
+// a solid one, so nothing drawn anew in every frame may use them: solid colours, or a sprite.
+const lit = new Map();
+export function lighter(hex, share = 0.3) {
+  const key = hex + share;
+  if (!lit.has(key)) {
+    const full = hex.length === 4 ? hex.replace(/[^#]/g, '$&$&') : hex;
+    lit.set(key, `#${[1, 3, 5].map((i) => Math.round(lerp(parseInt(full.slice(i, i + 2), 16), 255, share)).toString(16).padStart(2, '0')).join('')}`);
+  }
+  return lit.get(key);
+}
+
 // Parts that never change are painted once and reused: outlines are the slowest
 // thing to draw, and a full street has hundreds of them.
 export function createSprites(c) {
   const cache = new Map();
   let quality = 0;
-  return {
+  const sprites = {
     // Pixels per world unit. Repaints only when it changes by a real step.
     scale(s) {
       const q = Math.ceil(s * 4) / 4;
@@ -68,7 +80,27 @@ export function createSprites(c) {
       }
       c.drawImage(image, x, y, image.width / quality, image.height / quality);
     },
+    // stretch > 1 makes the egg long in the direction it flies
+    egg(x, y, rot = 0, stretch = 1, size = 1) {
+      c.save();
+      c.translate(x, y);
+      c.rotate(rot);
+      c.scale(size * stretch, size / stretch);
+      sprites.draw('egg', -13, -11, 26, 22, (k, own) => own.egg(0, 0));
+      c.restore();
+    },
+    tomato(x, y, size = 1) {
+      c.save();
+      c.translate(x, y);
+      c.scale(size, size);
+      sprites.draw('tomato', -14, -16, 28, 30, (k, own) => {
+        own.shape('#e8483f', () => k.arc(0, 0, 11, 0, 7), 2.3);
+        own.shape('#4f9a3c', () => { k.moveTo(-6, -9); k.lineTo(0, -5); k.lineTo(6, -9); k.lineTo(0, -13); k.closePath(); }, 1.6);
+      });
+      c.restore();
+    },
   };
+  return sprites;
 }
 
 export function createPen(c) {
@@ -110,7 +142,7 @@ export function createPen(c) {
       c.lineCap = 'round';
       c.lineJoin = 'round';
       const off = width * 0.18;
-      for (const [col, lw, dx] of [[INK, width + 4.6, 0], [color, width, 0], ['rgba(255,255,255,.3)', width * 0.3, -off]]) {
+      for (const [col, lw, dx] of [[INK, width + 4.6, 0], [color, width, 0], [lighter(color), width * 0.3, -off]]) {
         c.strokeStyle = col;
         c.lineWidth = lw;
         c.beginPath();
