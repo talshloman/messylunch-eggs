@@ -2,14 +2,14 @@
 // tools/build-web.mjs fills in the list: every file with its SHA-256.
 // A version is stored complete or not at all, so old and new files never mix.
 const FILES = {
- "version": "5771731dd272",
+ "version": "f44f87b763e3",
  "list": {
-  "index.html": "sha256-EK4riKA97REyWCdQwmt6u/40tRF27NorfMHUVf56C4c=",
-  "en/index.html": "sha256-HArTr9FjFPNGpnDFuhrcbBi/oioGiMyH+tfG0NcWs8Y=",
+  "index.html": "sha256-gtl55MS4/Onb2PhvQZUuHOG35F9ZQB7OBplEFxkBf/U=",
+  "en/index.html": "sha256-ye4rS6d673L74YY5vkAlSPwNWy5w5nI2QDyqFlIymF0=",
   "guide.html": "sha256-25KYL9OfIDBG3faY1NC/g4/IQ0wB1M0WUY36g9zc3TA=",
   "two-players.html": "sha256-TDQO4UD3apUDtAHSjh2c4/427ftl2eGBqohgruZqmNw=",
   "en/guide.html": "sha256-kWxN+p0OPthjZmXQgRQmSUSKZR2MxJzvF0RI2GsKkBU=",
-  "privacy.html": "sha256-eFdRF4jFX2TjVRgQPi4QQC32fExjIng6HnypXH1yNKo=",
+  "privacy.html": "sha256-QWppNUNjI3SC6Ik/L9wQiUTC6mJdUVZVs4P3OJ0MU5E=",
   "play.html": "sha256-pbxArU5CbR39ir5hvysUV98bpGGn9NRBAK0BeOC8lw0=",
   "en.html": "sha256-jwlpmivBxFIc6P3dTRCJkaJxOn9Fl2+v7LTY3FJAZPQ=",
   "go.js": "sha256-eeo59xpkkr1mxL8p8v85uNUnfFXfkL8bZD+OzwsEnac=",
