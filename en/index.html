@@ -1,5 +1,5 @@
 <!doctype html>
-<html data-offline="f44f87b763e3" lang="en" dir="ltr">
+<html data-offline="73752f03be8b" lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src https://cloud.umami.is; base-uri 'none'; form-action 'none'">
@@ -74,32 +74,32 @@
  "datePublished": "2026-12-16"
 }
 </script>
-<link rel="stylesheet" href="../v-0d37724a61/styles.css">
-<link rel="modulepreload" href="../v-0d37724a61/src/air.js">
-<link rel="modulepreload" href="../v-0d37724a61/src/analytics.js">
-<link rel="modulepreload" href="../v-0d37724a61/src/audio.js">
-<link rel="modulepreload" href="../v-0d37724a61/src/cards.js">
-<link rel="modulepreload" href="../v-0d37724a61/src/cast.js">
-<link rel="modulepreload" href="../v-0d37724a61/src/compat.js">
-<link rel="modulepreload" href="../v-0d37724a61/src/config.js">
-<link rel="modulepreload" href="../v-0d37724a61/src/daily.js">
-<link rel="modulepreload" href="../v-0d37724a61/src/duel.js">
-<link rel="modulepreload" href="../v-0d37724a61/src/engine.js">
-<link rel="modulepreload" href="../v-0d37724a61/src/flyers.js">
-<link rel="modulepreload" href="../v-0d37724a61/src/fullscreen.js">
-<link rel="modulepreload" href="../v-0d37724a61/src/heli.js">
-<link rel="modulepreload" href="../v-0d37724a61/src/input.js">
-<link rel="modulepreload" href="../v-0d37724a61/src/install.js">
-<link rel="modulepreload" href="../v-0d37724a61/src/main.js">
-<link rel="modulepreload" href="../v-0d37724a61/src/missions.js">
-<link rel="modulepreload" href="../v-0d37724a61/src/moved.js">
-<link rel="modulepreload" href="../v-0d37724a61/src/pen.js">
-<link rel="modulepreload" href="../v-0d37724a61/src/pigeons.js">
-<link rel="modulepreload" href="../v-0d37724a61/src/render.js">
-<link rel="modulepreload" href="../v-0d37724a61/src/scenery.js">
-<link rel="modulepreload" href="../v-0d37724a61/src/side.js">
-<link rel="modulepreload" href="../v-0d37724a61/src/strings.js">
-<link rel="modulepreload" href="../v-0d37724a61/src/weather.js">
+<link rel="stylesheet" href="../v-f99401ad6d/styles.css">
+<link rel="modulepreload" href="../v-f99401ad6d/src/air.js">
+<link rel="modulepreload" href="../v-f99401ad6d/src/analytics.js">
+<link rel="modulepreload" href="../v-f99401ad6d/src/audio.js">
+<link rel="modulepreload" href="../v-f99401ad6d/src/cards.js">
+<link rel="modulepreload" href="../v-f99401ad6d/src/cast.js">
+<link rel="modulepreload" href="../v-f99401ad6d/src/compat.js">
+<link rel="modulepreload" href="../v-f99401ad6d/src/config.js">
+<link rel="modulepreload" href="../v-f99401ad6d/src/daily.js">
+<link rel="modulepreload" href="../v-f99401ad6d/src/duel.js">
+<link rel="modulepreload" href="../v-f99401ad6d/src/engine.js">
+<link rel="modulepreload" href="../v-f99401ad6d/src/flyers.js">
+<link rel="modulepreload" href="../v-f99401ad6d/src/fullscreen.js">
+<link rel="modulepreload" href="../v-f99401ad6d/src/heli.js">
+<link rel="modulepreload" href="../v-f99401ad6d/src/input.js">
+<link rel="modulepreload" href="../v-f99401ad6d/src/install.js">
+<link rel="modulepreload" href="../v-f99401ad6d/src/main.js">
+<link rel="modulepreload" href="../v-f99401ad6d/src/missions.js">
+<link rel="modulepreload" href="../v-f99401ad6d/src/moved.js">
+<link rel="modulepreload" href="../v-f99401ad6d/src/pen.js">
+<link rel="modulepreload" href="../v-f99401ad6d/src/pigeons.js">
+<link rel="modulepreload" href="../v-f99401ad6d/src/render.js">
+<link rel="modulepreload" href="../v-f99401ad6d/src/scenery.js">
+<link rel="modulepreload" href="../v-f99401ad6d/src/side.js">
+<link rel="modulepreload" href="../v-f99401ad6d/src/strings.js">
+<link rel="modulepreload" href="../v-f99401ad6d/src/weather.js">
 </head>
 <body>
 <canvas id="street" tabindex="0" role="application" aria-label="The street below your balcony. Arrows aim, Space throws, R opens a new carton, W and S escape to another floor, P pauses."></canvas>
@@ -136,6 +136,7 @@
   <section id="start" class="panel" aria-labelledby="start-title">
     <div class="intro">
     <h1 id="start-title">Eggs from the Balcony</h1>
+    <p class="small age">Ages 8 and up. Only in the game: never throw things at people.</p>
     <p id="rotate">More fun sideways: turn your phone</p>
     <ul>
       <li>Drag back and let go to throw. Farther hits score more.</li>
@@ -162,7 +163,7 @@
       <button type="button" data-toggle="sound"></button>
       <button type="button" data-side></button>
       <button type="button" data-toggle="easy"></button>
-      <button type="button" data-toggle="stats"></button>
+      <button type="button" data-toggle="send"></button>
       <button type="button" id="btn-install" hidden>Install</button>
       <button type="button" data-solo hidden>Usual game</button>
       <a href="guide.html">How to play</a>
@@ -229,8 +230,8 @@
   <symbol id="card-ammo" viewBox="0 0 44 44"><g fill="none" stroke="#2b2540" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><rect x="5" y="14" width="34" height="26" rx="4" fill="#c48d52"/><path d="M5 22h34"/><circle cx="14" cy="11" r="6" fill="#e8483f"/><circle cx="29" cy="11" r="6" fill="#5bb5e0"/></g></symbol>
 </svg>
 <p id="from-file" hidden>The game does not open straight from its file. Double-click play.cmd in the same folder instead.</p>
-<script src="../v-0d37724a61/src/oops.js"></script>
-<script src="../v-0d37724a61/src/from-file.js"></script>
-<script type="module" src="../v-0d37724a61/src/main.js"></script>
+<script src="../v-f99401ad6d/src/oops.js"></script>
+<script src="../v-f99401ad6d/src/from-file.js"></script>
+<script type="module" src="../v-f99401ad6d/src/main.js"></script>
 </body>
 </html>

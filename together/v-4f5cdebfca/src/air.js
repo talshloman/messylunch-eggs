@@ -19,7 +19,7 @@ export const flightGap = (air, rand) => air.every * (0.7 + rand() * 0.6);
 export function makeFlight(type, { id, dir, x, handY, air, rand }) {
   const def = AIR[type];
   const alt = def.low + rand() * (def.high - def.low); // height compared to the throwing hand
-  return { id, type, x, y: height(handY, alt), alt, dir, speed: def.speed * air.speed, state: 'fly', timer: 0, film: air.film, age: 0, target: -1 };
+  return { id, type, x, y: height(handY, alt), alt, dir, speed: def.speed * air.speed, state: 'fly', timer: 0, film: type === 'dragon' ? air.fire : air.film, age: 0, target: -1 };
 }
 const height = (handY, alt) => Math.max(175, handY + alt); // above heads and awnings
 
@@ -35,9 +35,9 @@ export function glide(a, dt) {
   if (a.state === 'leave') a.y += 130 * dt;
 }
 
-// near: the drone is close enough to film. True once, when it has called.
+// near: the drone is close enough to film, or the dragon to breathe. True once, when it has done so.
 export function tickDrone(a, near) {
-  if (a.type !== 'drone') return false;
+  if (a.type !== 'drone' && a.type !== 'dragon') return false;
   if (a.state === 'fly' && near) Object.assign(a, { state: 'film', timer: a.film });
   else if (a.state === 'film' && a.timer <= 0) {
     a.state = 'leave';

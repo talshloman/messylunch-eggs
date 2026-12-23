@@ -36,9 +36,17 @@ export const WORLD = Object.freeze({
 export const WORLDS = Object.freeze({
   street: { awnings: [] },
   market: {
-    awnings: [[500, 610], [790, 910], [1090, 1210], [1400, 1520]].map(([x0, x1]) => ({ x0, x1, y: 152 })),
+    awnings: [[500, 610], [790, 910], [1090, 1200]].map(([x0, x1]) => ({ x0, x1, y: 152 })),
+  },
+  // Parasols work like awnings, but the sea keeps moving everybody. The same from both buildings, and clear of them.
+  beach: {
+    awnings: [[470, 565], [802, 898], [1135, 1230]].map(([x0, x1]) => ({ x0, x1, y: 150 })),
   },
 });
+// The beach. A wave washes over the sand now and then: a warning, then it carries everybody one way.
+export const WAVE = Object.freeze({ first: 8, every: [10, 15], warn: 1.3, time: 1.7, push: 110 });
+// Lifeguards come instead of officers. Now and then one whistles, and unless hit in time they all run.
+export const GUARD = Object.freeze({ from: 4, first: 3, every: 14, time: 1.5, run: 2, pace: 1.4 });
 
 export const RULES = Object.freeze({
   eggs: 6,
@@ -91,19 +99,26 @@ export const PEOPLE = Object.freeze({
   courier: { speed: 135, h: 104, w: 52, points: 40, calls: 0 }, // fast; the parcel is a full carton for us
   dog: { speed: 80, h: 46, w: 58, points: 15, calls: 0, hits: 2, reach: 95, high: 150, rest: 0.9 }, // jumps and catches eggs near it; after two it is full
   neighbor: { speed: 58, h: 92, w: 36, points: 35, calls: 0, aim: 2.4, flight: 0.9, rest: 7 }, // stops and throws a tomato back
+  jumper: { speed: 70, h: 106, w: 34, points: 35, calls: 0 }, // on a pogo stick: eggs pass under it while it is up
   detective: { speed: 74, h: 98, w: 34, points: 40, calls: 0 }, // strolls quietly into our building
   boss: { speed: 34, h: 146, w: 60, points: 25, lastPoints: 300, calls: 0 },
 });
 
 // Who joins the street, from which level, and what share of the passers-by they are.
 export const GUESTS = Object.freeze([
-  { type: 'dog', from: 6, share: 0.09, most: 1 },
+  { type: 'jumper', from: 6, share: 0.13, most: 2 },
   { type: 'courier', from: 7, share: 0.1, most: 2 },
   { type: 'neighbor', from: 8, share: 0.09, most: 2 },
+  { type: 'dog', from: 9, share: 0.09, most: 1 },
   { type: 'detective', from: 11, share: 0.09, most: 2 },
 ]);
+// The jumper: a rest on the ground, then a leap. It moves forward only in the air.
+export const HOP = Object.freeze({ rest: 0.45, air: 0.8, high: 135 });
+// The dragon breathes at our balcony unless it is hit enough times before.
+// hits: how many it takes, and one more from level `tough`.
+export const DRAGON = Object.freeze({ from: 7, x: 620, flight: 0.5, stun: 2, hits: 2, tough: 11 });
 // Officers with a shield, which takes the first egg.
-export const SHIELDS = Object.freeze({ from: 9, share: 0.2, step: 0.04, most: 0.5 });
+export const SHIELDS = Object.freeze({ from: 9, share: 0.3, step: 0.12, most: 0.9 });
 // The commander: every fifth level ends when he is beaten.
 export const BOSS = Object.freeze({
   every: 5,
@@ -121,7 +136,9 @@ export const BOSS = Object.freeze({
 // low, high: where it flies, compared to the throwing hand.
 export const AIR = Object.freeze({
   bird: { speed: 150, rx: 24, ry: 17, points: 25, low: -115, high: -45, sway: 14 }, // gets in the way
+  gull: { speed: 125, rx: 28, ry: 18, points: 30, low: -115, high: -45, sway: 13, reach: 88 }, // the beach's bird: catches one egg on its way, then its mouth is full
   drone: { speed: 170, rx: 32, ry: 18, points: 40, low: -95, high: -55, sway: 5 }, // films, then calls officers
+  dragon: { speed: 165, rx: 50, ry: 34, points: 30, low: -75, high: -40, sway: 9 }, // breathes fire at us: no throwing for a while
   plane: { speed: 235, rx: 50, ry: 22, points: 60, low: -30, high: 5, sway: 8 }, // a hit makes it drop eggs
 });
 
@@ -163,11 +180,17 @@ function later(r, level) {
   const n = Math.max(0, level - 9);
   return {
     ...r,
-    speed: Math.min(3.6, r.speed + 0.08 * m + 0.07 * n),
-    callTime: Math.max(1.4, r.callTime - 0.12 * m - 0.08 * n),
-    officers: Math.min(5, r.officers + Math.floor(m / 2.5 + n / 3)),
-    patrolEvery: r.patrolEvery && Math.max(3, r.patrolEvery - 0.8 * m - 0.6 * n) * (level % BOSS.every ? 1 : 1.5), // the commander is enough trouble
-    maxPolice: Math.min(12, RULES.maxPolice + Math.floor((m + n) / 2)),
+    speed: Math.min(5, r.speed + 0.08 * m + 0.17 * n),
+    callTime: Math.max(1, r.callTime - 0.12 * m - 0.08 * n),
+    officers: Math.min(7, r.officers + Math.floor(m / 2.5 + n / 3)),
+    patrolEvery: r.patrolEvery && Math.max(2, r.patrolEvery - 0.8 * m - 0.6 * n) * (level % BOSS.every ? 1 : 1.5), // the commander is enough trouble
+    // A full street rewards throwing without looking: more than half of such throws hit somebody.
+    // So fewer passers-by, and more of the street is after us.
+    maxPeople: Math.max(6, RULES.maxPeople - m),
+    spawnEvery: r.spawnEvery * (1 + Math.min(0.5, 0.1 * m)),
+    air: level < DRAGON.from ? r.air : { ...r.air, fire: Math.max(1.6, 2.4 - 0.1 * (level - DRAGON.from)), kinds: { ...r.air.kinds, dragon: Math.min(4, 2 + 0.3 * (level - DRAGON.from)) }, fresh: level === DRAGON.from ? 'dragon' : null },
+    policeSpeed: 1 + Math.min(0.8, 0.08 * m), // not more officers: each one is three easy hits
+    quota: m ? Math.max(12, 21 - m) : r.quota, // shorter levels: sooner to the hard ones, less time to collect points
     guests: GUESTS.filter((k) => level >= k.from),
     shields: level >= SHIELDS.from ? Math.min(SHIELDS.most, SHIELDS.share + SHIELDS.step * (level - SHIELDS.from)) : 0,
     boss: level % BOSS.every === 0 ? level / BOSS.every : 0, // which time he comes
@@ -186,8 +209,14 @@ export const TWISTS = Object.freeze({
   night: { calls: 0.5, patrol: 13 }, // fewer see you, more officers stroll by
 });
 
-// The rules of a level on a day with a twist.
-export function rulesFor(level, twist) {
+// The rules of a level, on a day with a twist, in a place.
+export function rulesFor(level, twist, world) {
+  const r = twisted(level, twist);
+  if (world !== 'beach') return r;
+  const { bird, ...kinds } = r.air.kinds; // seagulls instead of pigeons
+  return { ...r, air: { ...r.air, kinds: { gull: bird, ...kinds }, fresh: r.air.fresh === 'bird' ? 'gull' : r.air.fresh } };
+}
+function twisted(level, twist) {
   const r = later(levelRules(level), level);
   if (!twist) return r;
   const kinds = { ...r.air.kinds };
