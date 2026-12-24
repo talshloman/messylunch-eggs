@@ -1,0 +1,436 @@
+/* Bold stops at 700: heavier Segoe UI has no Hebrew and falls back to a serif font. */
+/* only light: phones that darken web pages by themselves would ruin the colours */
+:root { color-scheme: only light; --dir: rtl; --from: right; --ink: #2b2540; --yolk: #ffb703; --paper: #fffdf6; --teal: #1f8a8c; }
+:root[dir=ltr] { --dir: ltr; --from: left; }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: #5cbfe0; }
+body {
+  font: 600 16px/1.45 system-ui, "Segoe UI", Arial, sans-serif; color: var(--ink);
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; outline: none; }
+
+button {
+  font: inherit; font-weight: 700; color: inherit; background: #fff;
+  border: 3px solid var(--ink); border-radius: 14px; min-height: 46px; padding: 6px 16px;
+  cursor: pointer; touch-action: manipulation; transition: transform .14s cubic-bezier(.23, 1, .32, 1), box-shadow .14s cubic-bezier(.23, 1, .32, 1);
+}
+button:active { transform: translateY(2px); }
+.kb canvas:focus { outline: 4px solid var(--teal); outline-offset: -4px; }
+button:focus-visible { outline: 4px solid var(--teal); outline-offset: 2px; }
+.primary { background: var(--yolk); font-size: 1.3rem; min-height: 58px; padding-inline: 34px; box-shadow: 0 5px 0 var(--ink); }
+.primary:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink); }
+
+/* The building is on the left, so the score sits on the right. */
+#hud {
+  position: fixed; inset: 0; pointer-events: none; direction: ltr;
+  padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 0 14px;
+  display: flex; justify-content: flex-end; align-items: flex-start; gap: 10px;
+}
+#hud button { pointer-events: auto; }
+/* Mirrored for whoever chose the building on the right. */
+.flip #hud { flex-direction: row-reverse; padding-left: max(14px, env(safe-area-inset-left)); padding-right: 14px; }
+.box {
+  direction: var(--dir); min-width: 200px; background: var(--paper); border: 3px solid var(--ink); border-radius: 16px;
+  padding: 6px 14px 9px; display: grid; grid-template-columns: auto auto; column-gap: 14px; align-items: baseline;
+}
+#score { font-size: 1.7rem; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; }
+#floor { justify-self: end; }
+#goal { grid-column: 1 / -1; font-size: .85rem; }
+#race { grid-column: 1 / -1; margin-top: 5px; }
+#best { font-size: .95rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bar { grid-column: 1 / -1; height: 8px; margin-top: 4px; border-radius: 8px; background: #d9d5e3; overflow: hidden; }
+#race-bar { background: var(--yolk); }
+.box.gold { background: var(--yolk); }
+.box.gold #race .bar { display: none; }
+#progress { background: var(--teal); }
+#progress, #race-bar { height: 100%; transform-origin: var(--from); transform: scaleX(0); transition: transform .2s; }
+/* The run of hits toward an ice egg. */
+#streak { display: flex; gap: 4px; margin-top: 4px; }
+#streak i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ink); background: #fff; transition: background-color .16s ease; }
+#streak i.on { background: #5bb5e0; }
+#streak.ready i { background: #2f8fc4; box-shadow: 0 0 0 2px #d9f2fb; }
+#carton { order: 1; display: grid; grid-template-columns: repeat(3, 17px); gap: 5px; padding: 8px 11px; background: #b9c7a5; }
+#carton i { width: 17px; height: 21px; border-radius: 50% 50% 48% 48% / 60% 60% 42% 42%; background: #fffaf0; border: 2px solid var(--ink); }
+#carton.big { grid-template-columns: repeat(5, 17px); }
+#carton i.used { background: #8e9d79; border-color: #6d7a5c; }
+#carton.free { background: var(--yolk); }
+#carton.loading { animation: wiggle .3s infinite alternate; }
+@keyframes wiggle { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
+/* The cupboard: a few special throws, ready to arm. */
+#btn-special { order: 1; position: relative; width: 58px; height: 58px; padding: 0; display: grid; place-items: center; background: #fff; transition: transform .16s cubic-bezier(.23, 1, .32, 1), background-color .16s ease; }
+#btn-special:active { transform: scale(.94); }
+#btn-special.on { background: var(--yolk); transform: translateY(-4px); box-shadow: 0 5px 0 var(--ink); }
+#btn-special:disabled { opacity: .45; }
+#btn-special b { position: absolute; bottom: -6px; inset-inline-end: -6px; min-width: 22px; height: 22px; border-radius: 11px; background: var(--ink); color: #fff; font-size: .8rem; line-height: 22px; }
+#btn-special i { width: 26px; height: 26px; border: 2px solid var(--ink); border-radius: 50%; background: #e8483f; box-shadow: inset -4px -4px 0 rgba(0,0,0,.14); }
+#btn-special[data-kind=tomato] i::before { content: ''; display: block; width: 12px; height: 6px; margin: -5px auto 0; border-radius: 6px 6px 2px 2px; background: #4f9a3c; }
+#btn-special[data-kind=balloon] i { background: #5bb5e0; border-radius: 50% 50% 50% 50% / 58% 58% 42% 42%; }
+#btn-special[data-kind=sticky] i { width: 22px; background: #8fd16a; border-radius: 50% 50% 48% 48% / 60% 60% 42% 42%; }
+@media (prefers-reduced-motion: reduce) { #btn-special, #btn-special.on { transition: none; transform: none; } }
+#over-ammo { margin: 0 0 6px; font-size: .9rem; }
+#over-ammo.fresh { display: inline-block; padding: 2px 12px; border-radius: 12px; background: var(--yolk); font-weight: 700; }
+#over-ammo[hidden] { display: none; }
+#btn-pause { order: 2; width: 52px; height: 52px; padding: 0; display: flex; justify-content: center; align-items: center; gap: 6px; }
+#btn-pause i { width: 6px; height: 20px; border-radius: 2px; background: var(--ink); }
+
+@media (max-width: 420px) { .box { min-width: 0; padding-inline: 10px; column-gap: 8px; } }
+
+/* Somebody on the stairs. Part of the top row, so it can never cover the score. */
+#escape {
+  order: -1; margin-left: 21vw; margin-right: auto; width: 190px; flex: 0 1 auto; direction: var(--dir); display: grid; gap: 6px;
+  background: var(--paper); border: 3px solid #d7263d; border-radius: 16px; padding: 8px 10px 10px; text-align: center;
+}
+.flip #escape { margin-left: auto; margin-right: 21vw; }
+#escape strong { font-weight: 700; line-height: 1.2; }
+#escape .bar { margin: 0; }
+#escape-bar { height: 100%; background: #d7263d; transform-origin: var(--from); }
+.ways { display: grid; gap: 6px; }
+#escape button { padding-inline: 6px; line-height: 1.15; background: var(--yolk); }
+#escape button:disabled { background: #eceaf0; color: #5b5569; border-color: #8d879b; cursor: default; }
+#escape small { display: block; font-size: .8rem; font-weight: 600; }
+
+.say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#toast {
+  position: fixed; top: 24%; left: 50%; transform: translate(-50%, 12px); opacity: 0; pointer-events: none;
+  background: var(--ink); color: #fff; font-size: 1.4rem; font-weight: 700; padding: 8px 24px; border-radius: 999px;
+  white-space: nowrap; transition: opacity .15s, transform .15s;
+}
+#toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+/* Percentages of the visible page: phone browsers disagree about vh, and old ones lack dvh. */
+.panel {
+  position: fixed; inset: 8px 0; margin: auto; width: min(480px, calc(100% - 24px));
+  height: -moz-fit-content; height: fit-content; max-height: calc(100% - 16px); overflow: auto; overscroll-behavior: contain;
+  background: var(--paper); border: 4px solid var(--ink); border-radius: 24px; padding: 20px 26px; text-align: center;
+}
+h1 { font-size: clamp(1.9rem, 7vmin, 2.7rem); line-height: 1.1; font-weight: 700; text-wrap: balance; }
+h2 { font-size: 1.7rem; line-height: 1.2; font-weight: 700; margin-bottom: 8px; }
+.panel ul { list-style: none; padding: 0; margin: 12px 0 18px; display: grid; gap: 8px; text-align: start; }
+.panel li { padding-inline-start: 28px; position: relative; }
+.panel li::before {
+  content: ""; position: absolute; inset-inline-start: 2px; top: 4px; width: 13px; height: 16px;
+  border-radius: 50% 50% 48% 48% / 60% 60% 42% 42%; border: 2px solid var(--ink); background: #fff;
+}
+.row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 16px; }
+.row { align-items: center; }
+.row button { font-size: .9rem; border-width: 2px; padding-inline: 12px; }
+.row a { color: inherit; padding: 12px 6px; }
+a:focus-visible { outline: 4px solid var(--teal); border-radius: 6px; }
+.keys, .hint { font-size: .95rem; margin-top: 12px; }
+@media (pointer: coarse), (max-height: 430px) { .keys { display: none; } }
+.small { font-size: 1.1rem; font-weight: 700; margin-top: 12px; }
+.small:empty { display: none; }
+#ask { outline: none; }
+#ask a { color: inherit; }
+.answers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+.hint, .small { text-wrap: balance; }
+.big { font-size: 3.6rem; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* The missions of the round: rows, or side by side on a wide, low screen. */
+.panel ul.missions { gap: 4px; margin: 10px 0; font-size: 1rem; }
+.panel .missions li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 12px; border-radius: 12px; background: #eceaf2; }
+.panel .missions li::before { content: none; }
+.panel .missions b { font-weight: 700; white-space: nowrap; font-size: .9em; }
+.panel .missions .done { background: #c9efdc; }
+dl { display: flex; justify-content: center; gap: 26px; margin: 14px 0 18px; }
+dt { font-size: .85rem; }
+dd { font-size: 1.25rem; font-weight: 700; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: center; }
+.actions button { min-height: 48px; }
+.launch { display: grid; gap: 14px; justify-items: center; }
+#btn-together { display: grid; min-height: 48px; padding: 3px 22px 5px; color: inherit; text-decoration: none; line-height: 1.25; background: #fff; border: 3px solid var(--ink); border-radius: 14px; touch-action: manipulation; }
+#btn-together strong { font-weight: 700; }
+#btn-together small { font-size: .85rem; }
+fieldset { border: 0; padding: 0; display: flex; align-items: center; }
+#dare { display: grid; padding: 6px 16px 8px; border: 3px solid var(--ink); border-radius: 16px; background: #dff5ee; line-height: 1.35; }
+#dare strong { font-size: 1.15rem; font-weight: 700; }
+#dare span { font-weight: 700; }
+#dare small { font-size: .85rem; }
+legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+fieldset label { position: relative; cursor: pointer; }
+fieldset input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+fieldset span { display: grid; place-items: center; min-height: 46px; min-width: 104px; padding: 4px 18px; font-weight: 700; background: #fff; border: 3px solid var(--ink); transition: background-color .15s ease; }
+fieldset label:first-of-type span { border-start-start-radius: 14px; border-end-start-radius: 14px; }
+fieldset label:last-of-type span { border-start-end-radius: 14px; border-end-end-radius: 14px; }
+fieldset label + label span { border-inline-start: 0; }
+fieldset input:checked + span { background: var(--ink); color: #fff; }
+fieldset input:focus-visible + span { outline: 4px solid var(--teal); outline-offset: 2px; }
+
+/* The first and last screens grow in. Pause opens at once: it is a keyboard action. */
+#start, #over { transition: opacity .25s cubic-bezier(.23, 1, .32, 1), scale .25s cubic-bezier(.23, 1, .32, 1); }
+@starting-style { #start, #over { opacity: 0; scale: .95; } }
+@media (hover: hover) and (pointer: fine) { .primary:hover { transform: translateY(-2px); box-shadow: 0 7px 0 var(--ink); } .primary:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink); } }
+
+/* An upgrade between levels: three cards, side by side or one above the other. */
+#cards { width: min(720px, calc(100% - 24px)); }
+#cards-note:not([hidden]) { display: inline-block; padding: 2px 14px; margin-bottom: 8px; border-radius: 12px; background: #d7263d; color: #fff; font-weight: 700; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.cards button { display: grid; justify-items: center; align-content: start; gap: 4px; padding: 12px 10px 14px; line-height: 1.3; font-weight: 600; box-shadow: 0 5px 0 var(--ink); }
+.cards button:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink); }
+.cards svg { width: 58px; height: 58px; }
+.cards strong { font-size: 1.15rem; font-weight: 700; }
+.cards span { font-size: .92rem; }
+.cards small { font-size: .8rem; }
+@media (hover: hover) and (pointer: fine) { .cards button:hover { background: #fff3cf; } }
+
+
+/* Phones held upright. Everything stays playable; the score and the warning get a row each. */
+@media (orientation: portrait) and (max-width: 700px) {
+  #hud { flex-wrap: wrap; align-content: flex-start; gap: 8px; padding-left: 12px; padding-right: 12px; }
+  .box { flex: 1 1 150px; }
+  /* A line of its own: floor and level never break into a tower of words. */
+  #floor { grid-column: 1 / -1; justify-self: start; white-space: nowrap; font-size: .9rem; line-height: 1.3; }
+  .cards { grid-template-columns: 1fr; gap: 10px; }
+  .cards button { grid-template-columns: 50px 1fr; column-gap: 12px; justify-items: start; text-align: start; row-gap: 0; padding: 8px 12px; }
+  .cards svg { width: 50px; height: 50px; grid-row: 1 / span 3; align-self: center; }
+  .flip #hud { padding-left: 12px; padding-right: 12px; }
+  .flip #escape { margin: 0; }
+  #escape { order: 9; flex: 1 0 100%; width: auto; margin: 0; }
+  .ways { grid-auto-flow: column; grid-auto-columns: 1fr; }
+  #toast { top: 44%; width: max-content; max-width: calc(100% - 24px); font-size: 1.15rem; line-height: 1.3; white-space: normal; text-wrap: balance; text-align: center; border-radius: 22px; }
+  /* No room for both on a narrow upright phone: while somebody is on the stairs, the way out wins. */
+  body:has(#escape:not([hidden])) #toast { visibility: hidden; }
+  .panel { padding: 14px 16px; }
+  .panel ul { margin: 10px 0 12px; gap: 5px; font-size: .95rem; line-height: 1.35; }
+  .launch { gap: 10px; }
+  .row, .hint, .small { margin-top: 9px; }
+  .row { gap: 8px 6px; }
+  .row button { padding-inline: 8px; font-size: .85rem; }
+  .row a { padding: 8px 3px; font-size: .9rem; }
+  .hint { font-size: .88rem; line-height: 1.3; }
+  .small { font-size: 1rem; line-height: 1.3; }
+}
+@media (orientation: portrait) and (max-width: 700px) and (max-height: 660px) {
+  .panel { padding: 8px 14px; }
+  h1 { font-size: 1.6rem; }
+  .panel ul { margin: 6px 0 8px; font-size: .88rem; line-height: 1.3; }
+  .row, .hint, .small { margin-top: 5px; }
+  .hint { font-size: .82rem; }
+  .row { gap: 5px 4px; }
+  .row button { padding-inline: 5px; font-size: .78rem; }
+  .row a { padding: 6px 2px; font-size: .82rem; }
+}
+
+/* Phones held sideways, with the browser's own bars taking height. */
+@media (max-height: 540px) and (orientation: landscape) { /* also tablets held sideways: about 485 high under the tabs */
+  #hud { padding-top: max(8px, env(safe-area-inset-top)); gap: 8px; }
+  .box { padding: 3px 12px 6px; min-width: 180px; line-height: 1.3; }
+  #score { font-size: 1.4rem; }
+  #race { margin-top: 2px; }
+  #best { font-size: .85rem; }
+  .bar { height: 6px; margin-top: 2px; }
+  #escape { width: 250px; gap: 4px; padding: 5px 8px 7px; }
+  .ways { grid-template-columns: repeat(auto-fit, minmax(6.4em, 1fr)); }
+  #escape button { min-height: 44px; padding-block: 2px; }
+  #toast { top: auto; bottom: 8px; font-size: 1.1rem; padding: 5px 20px; }
+  .panel { padding: 8px 18px; border-radius: 20px; }
+  #start { width: min(820px, calc(100% - 24px)); }
+  #over { width: min(740px, calc(100% - 24px)); }
+  #over .actions { gap: 8px; }
+  .panel ul.missions { grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0; font-size: .85rem; line-height: 1.2; }
+  .panel .missions li { flex-direction: column; justify-content: center; gap: 0; padding: 3px 8px; text-align: center; }
+  #over .actions button { padding-inline: 12px; }
+  #dare { padding: 2px 12px 4px; font-size: .9rem; line-height: 1.25; }
+  #dare strong { font-size: 1rem; }
+  h1 { font-size: 1.6rem; }
+  h2 { font-size: 1.3rem; margin-bottom: 2px; }
+  .panel ul { margin: 4px 0; gap: 2px; font-size: .88rem; line-height: 1.3; }
+  #start .launch { gap: 8px; }
+  .row, .small, .hint { margin-top: 5px; }
+  .small { font-size: 1rem; }
+  .hint { font-size: .82rem; line-height: 1.25; }
+  .primary { min-height: 46px; }
+  .row { gap: 6px; }
+  .row button { min-height: 44px; padding-inline: 8px; font-size: .85rem; }
+  .row a { font-size: .9rem; padding-inline: 3px; }
+  .big { font-size: 2.1rem; }
+  .cards button { padding: 6px 8px 8px; gap: 1px; }
+  .cards svg { width: 44px; height: 44px; }
+  .cards strong { font-size: 1.05rem; }
+  .cards span { font-size: .85rem; line-height: 1.25; }
+  dl { margin: 3px 0 8px; }
+}
+/* Sideways there is width to spare: the rules beside the buttons, not above them. */
+@media (max-height: 540px) and (orientation: landscape) and (min-width: 600px) {
+  #start { display: grid; grid-template-columns: 1fr auto; column-gap: 16px; align-items: center; }
+  #start > * { grid-column: 1 / -1; }
+  #start .intro { grid-column: 1; grid-row: 1; }
+  #start .launch { grid-column: 2; grid-row: 1; }
+}
+/* The shortest screens have no height for a second row of small buttons. */
+@media (max-height: 320px) and (orientation: landscape) {
+  .row { gap: 4px; }
+  #over dl { display: none; } /* the missions say more */
+  .row button { padding-inline: 4px; font-size: .78rem; }
+  .row a { font-size: .82rem; padding-inline: 2px; }
+}
+/* The narrowest phones (an old iPhone SE, or a newer one set to larger text). */
+@media (orientation: portrait) and (max-width: 345px) {
+  #over dl { display: none; } /* the missions say more */
+  .panel { padding: 6px 10px; }
+  .row { gap: 4px; }
+  .row button { padding-inline: 3px; font-size: .74rem; }
+  .row a { padding-block: 4px; }
+}
+/* The first screen: no window, everything stands on the street itself.
+   --rope: how far down the washing line reaches; --house: how much of the side our building takes. */
+#start.home {
+  position: fixed; inset: 0; width: auto; margin: 0; padding: 0 max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  display: grid; grid-template-columns: auto auto; gap: 10px 14px; justify-content: center; align-content: start; justify-items: center; align-items: center; overflow: hidden; text-align: center; isolation: isolate;
+}
+#start.home > *, .home .launch > * { grid-column: 1 / -1; grid-row: auto; margin: 0; }
+#start.home > .launch { display: contents; }
+#start.home > #laundry, #start.home > .tools { grid-area: auto; }
+#laundry { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; font-weight: 700; }
+#laundry .cloth, #laundry .stain { transform-box: fill-box; }
+#laundry .cloth { transform-origin: 50% 0; }
+#laundry .stain { transform-origin: 50% 40%; }
+.home h1 { height: var(--rope, 200px); color: transparent; font-size: 1.4rem; overflow: hidden; align-content: end; } /* the cloths show it */
+.home .tools { position: absolute; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); display: flex; gap: 7px; direction: ltr; }
+.flip .home .tools { left: auto; right: max(10px, env(safe-area-inset-right)); flex-direction: row-reverse; }
+.tools button, .tools a { display: grid; place-items: center; height: 46px; min-height: 0; border: 3px solid var(--ink); border-radius: 14px; background: #fff; color: inherit; font-weight: 700; font-size: .9rem; text-decoration: none; }
+.tools button { width: 46px; padding: 0; }
+.tools a { padding: 0 9px; }
+.tools svg { width: 26px; height: 26px; }
+.tools [data-toggle]:not(.on) { background: #eceaf2; }
+.tools .on .off, .tools button:not(.on) .on { display: none; }
+.home #btn-play { font-size: 1.6rem; min-height: 66px; padding: 4px 38px 8px; border-width: 4px; border-radius: 22px; box-shadow: 0 6px 0 var(--ink); }
+.home #btn-play:active { box-shadow: 0 1px 0 var(--ink); }
+.home #btn-together { min-height: 54px; align-content: center; padding-inline: 20px; border-radius: 16px; }
+.home .hint, .home .age, .home #rotate { padding: 3px 14px; border-radius: 13px; background: var(--paper); font-size: .92rem; line-height: 1.35; text-wrap: balance; }
+.home #rotate { display: none; background: #dff5ee; }
+.home .age { font-size: .82rem; }
+.home #dare { justify-items: center; }
+.home [data-solo] { min-height: 44px; }
+.tally { display: flex; gap: 8px; align-items: center; justify-content: center; }
+.tally .small { margin: 0; padding: 4px 16px; border-radius: 99px; background: var(--ink); color: #fff; font-size: 1rem; line-height: 1.35; }
+#btn-album { min-height: 44px; padding: 2px 14px; font-size: .95rem; background: #dff5ee; white-space: nowrap; }
+.dared #btn-together, .dared .tally { display: none; } /* a challenge comes first */
+/* The places: a picture of each. */
+.home #worlds { gap: 9px; justify-content: center; width: min(100%, 660px); }
+#worlds label { flex: 1 1 0; min-width: 0; }
+#worlds span { display: block; place-items: normal; position: relative; min-width: 0; min-height: 0; padding: 0; overflow: hidden; border: 3px solid var(--ink); border-radius: 14px; background: var(--paper); transition: transform .14s cubic-bezier(.23, 1, .32, 1); }
+#worlds img { display: block; width: 100%; height: var(--shot, 100px); object-fit: cover; object-position: 50% 82%; }
+#worlds b { display: block; padding: 2px 0 4px; font-weight: 700; line-height: 1.3; }
+#worlds input:checked + span { color: inherit; box-shadow: 0 0 0 4px var(--yolk), 0 0 0 7px var(--ink); }
+#worlds input:checked + span b { background: var(--yolk); }
+#worlds em { display: none; position: absolute; top: 4px; right: 4px; padding: 0 8px; border-radius: 99px; background: #d7263d; color: #fff; font-style: normal; font-weight: 700; font-size: .75rem; line-height: 1.5; }
+#worlds.fresh em { display: block; } /* today's street is still waiting */
+#worlds i { position: absolute; left: 4px; top: 2px; font-style: normal; font-size: 1.35rem; line-height: 1.3; }
+#worlds .night img { filter: hue-rotate(28deg) brightness(.55) saturate(1.2); }
+@media (hover: hover) and (pointer: fine) { #worlds label:hover span { transform: translateY(-3px); } }
+@media (orientation: landscape) {
+  #start.home { padding-left: max(var(--house, 200px), 10px); }
+  .flip #start.home { padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(var(--house, 200px), 10px); }
+  .home:not(.dared) .launch #btn-play:has(+ #btn-together:not([hidden])) { grid-column: 1; justify-self: end; }
+  .home .launch #btn-together { grid-column: 2; justify-self: start; }
+}
+@media (orientation: landscape) and (min-height: 321px) {
+  #start.home > .tally { grid-area: auto; position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); }
+  .flip #start.home > .tally { right: auto; left: max(12px, env(safe-area-inset-left)); }
+}
+@media (orientation: landscape) and (min-height: 600px) { #start.home { gap: 18px; --shot: clamp(80px, 15vh, 130px); } }
+@media (orientation: landscape) and (max-height: 599px) {
+  #start.home { gap: 7px 12px; --shot: 48px; }
+  .home #btn-play { font-size: 1.35rem; min-height: 54px; padding: 2px 30px 5px; }
+  .home #worlds { width: min(100%, 480px); }
+  .home .hint { font-size: .85rem; }
+  .home .age { font-size: .78rem; }
+}
+@media (orientation: landscape) and (max-height: 420px) { .home .age { display: none; } }
+@media (orientation: landscape) and (max-height: 320px) { /* a phone on its side under the browser's bars */
+  #start.home { gap: 5px 10px; --shot: 30px; }
+  .home #btn-play { font-size: 1.2rem; min-height: 44px; border-width: 3px; box-shadow: 0 4px 0 var(--ink); }
+  .home #btn-together { min-height: 44px; }
+  #btn-together small { display: none; }
+  .home #worlds { width: min(100%, 430px); }
+  #worlds b { font-size: .85rem; padding: 0 0 2px; }
+  .tools button, .tools a { height: 44px; }
+  .tally .small { font-size: .82rem; padding: 2px 12px; }
+  #btn-album { font-size: .82rem; }
+  .home .hint { font-size: .78rem; padding-block: 1px; }
+  .home #dare { grid-auto-flow: column; gap: 10px; align-items: center; }
+}
+@media (orientation: portrait) {
+  #start.home > .tally { grid-row: 2; }
+  .home #worlds { --shot: clamp(38px, 7.4vh, 120px); gap: 8px; }
+  .home #rotate, .home .age { max-width: calc(100% - var(--house, 90px)); justify-self: end; }
+  html[dir=rtl]:not(.flip) .home #rotate, html[dir=rtl]:not(.flip) .home .age, html[dir=ltr].flip .home #rotate, html[dir=ltr].flip .home .age { justify-self: start; }
+}
+@media (orientation: portrait) and (max-width: 700px) and (pointer: coarse) and (min-height: 740px) { .home:not(.dared) #rotate { display: block; } }
+@media (orientation: portrait) and (max-width: 700px) and (max-height: 810px) { .home .age { display: none; } }
+@media (orientation: portrait) and (max-width: 700px) and (max-height: 760px) {
+  #start.home { gap: 8px 10px; }
+  .home:not(.dared) .launch #btn-play:has(+ #btn-together:not([hidden])) { grid-column: 1; }
+  .home #btn-together { grid-column: 2; padding-inline: 14px; }
+  .home #btn-play { font-size: 1.25rem; min-height: 56px; padding: 2px 20px 5px; }
+  #btn-together small { display: none; }
+  .home .hint { font-size: .85rem; }
+  .tally .small { font-size: .88rem; padding-inline: 12px; }
+  #btn-album { font-size: .88rem; padding-inline: 11px; }
+}
+@media (orientation: portrait) and (min-width: 700px) {
+  #start.home { gap: 20px; }
+  .home #btn-play { font-size: 2rem; min-height: 80px; padding-inline: 54px; }
+  .home #btn-together { font-size: 1.25rem; min-height: 64px; }
+  .home .hint { font-size: 1.1rem; }
+  .tally .small, #btn-album { font-size: 1.15rem; }
+}
+@media (max-width: 350px) {
+  .home #btn-play { font-size: 1.1rem; padding-inline: 14px; }
+  .home #btn-together { padding-inline: 10px; font-size: .92rem; }
+  .tally .small { font-size: .85rem; padding-inline: 10px; }
+  #btn-album { font-size: .8rem; padding-inline: 9px; }
+  #worlds b { font-size: .85rem; }
+}
+
+/* Settings and the album open over the first screen. */
+dialog { color: inherit; }
+dialog::backdrop { background: rgba(43, 37, 64, .5); }
+dialog[open] { animation: enter .2s cubic-bezier(.23, 1, .32, 1); }
+@keyframes enter { from { opacity: 0; transform: scale(.96); } }
+#settings .switches { display: grid; gap: 8px; }
+#settings .switches button { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: start; min-height: 48px; }
+#settings .switches [data-toggle]::after { content: ""; flex: none; width: 48px; height: 26px; border: 3px solid var(--ink); border-radius: 99px; background: radial-gradient(circle, #fff 7px, transparent 8px) 0 50% / 22px 100% no-repeat #cfcadb; }
+#settings .switches .on::after { background-color: var(--teal); background-position: 100% 50%; }
+[dir=rtl] #settings .switches [data-toggle]::after { background-position: 100% 50%; }
+[dir=rtl] #settings .switches .on::after { background-position: 0 50%; }
+#settings .hint { margin: 0; }
+#settings .row { gap: 6px 18px; }
+#settings .row .primary { flex-basis: 100%; min-height: 48px; font-size: 1.1rem; border-width: 3px; }
+@media (orientation: landscape) and (max-height: 540px) {
+  #settings { width: min(640px, calc(100% - 20px)); padding-block: 8px 12px; }
+  #settings h2 { margin: 0 0 4px; font-size: 1.3rem; }
+  #settings .switches { grid-template-columns: 1fr 1fr; }
+  #settings .hint { grid-column: 1 / -1; order: 1; font-size: .85rem; }
+  #settings .keys { display: none; }
+  #settings .row { margin-top: 8px; }
+  #settings .row .primary { flex-basis: auto; }
+}
+#album { width: min(760px, calc(100% - 20px)); padding-top: 0; }
+#album .head { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0 8px; background: var(--paper); }
+#album h2 { margin: 0; font-size: 1.3rem; }
+#album .hint { margin: 0 0 10px; }
+#album ul { grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 9px; margin: 0; }
+#album li { display: grid; justify-items: center; align-content: start; padding: 6px 4px 8px; border: 3px solid var(--ink); border-radius: 14px; background: #dff1f6; text-align: center; line-height: 1.25; }
+#album li::before { content: none; }
+#album canvas { position: static; width: 84px; height: 84px; cursor: default; }
+#album b { font-weight: 700; font-size: .95rem; }
+#album small { font-size: .82rem; }
+#album .rare { background: #ffe39a; }
+#album .missing { background: #f1eff6; border-style: dashed; border-color: #8d879b; }
+#album .missing.rare { background: #fff3d0; }
+
+/* The first throw ever: a finger shows how. */
+#teach { position: fixed; left: 0; top: 0; pointer-events: none; }
+#teach svg { display: block; width: 60px; height: 70px; margin: -8px 0 0 -26px; }
+#teach-text { position: fixed; left: 50%; top: 30%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); padding: 8px 24px; border-radius: 22px; pointer-events: none; background: var(--ink); color: #fff; font-size: 1.4rem; font-weight: 700; text-align: center; }
+@media (orientation: portrait) { #teach-text { top: 44%; font-size: 1.2rem; } }
+/* An egg breaks over the first screen and runs down off the street. */
+#splat { position: fixed; inset: 0; pointer-events: none; background: #fffdf6; display: grid; place-items: center; }
+#splat .edge { position: absolute; bottom: calc(100% - 1px); left: 0; width: 100%; height: 12vh; }
+#splat .yolk { width: min(46vmin, 300px); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+#from-file { position: fixed; inset: 35% 16px auto; max-width: 480px; margin: auto; padding: 24px; text-align: center; font-size: 1.2rem; background: var(--paper); border: 4px solid var(--ink); border-radius: 24px; }
