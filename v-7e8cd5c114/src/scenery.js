@@ -1,4 +1,4 @@
-// Places: the pink building, and what stands around it in each world.
+// Places: our building, and what stands around it in each world.
 import { WORLD, WORLDS, RULES } from './config.js';
 import { INK, YOLK, clamp, spring } from './pen.js';
 
@@ -17,6 +17,12 @@ const BLOCKS = [[330, 150, 190], [500, 120, 270], [640, 170, 165], [830, 130, 24
 // The pavement is a floor that goes back: its joints run toward one far point.
 export const PAVE = { back: -26, front: 21, vx: 700, vy: -420 };
 const deep = (x, y) => PAVE.vx + (x - PAVE.vx) * ((y - PAVE.vy) / (PAVE.front - PAVE.vy));
+// Our building looks different in each place. Its doors, windows and balconies stay exactly where they are.
+const HOUSES = {
+  street: { wall: ['#fbaabd', '#f48da6', '#dd718d'], side: '#c8607e', trim: '#fff3ea', slab: '#e9d9cc', wood: '#1f8a8c', glass: '#bfe9ea', balcony: '#7fd1cf', sill: '#c9673f', flowers: ['#fff', '#ff6b8b'] },
+  market: { wall: ['#f6e8c4', '#ead3a0', '#d3b57c'], side: '#b3925b', trim: '#fdf4dc', slab: '#d8c297', wood: '#8a5230', glass: '#bfe0e6', balcony: '#8fc6c9', sill: '#a8653a', flowers: ['#ff9f43', '#e8362f'] },
+  beach: { wall: ['#ffffff', '#f4f9fc', '#d3e3ee'], side: '#aec8db', trim: '#eaf4fa', slab: '#c4d9e7', wood: '#2f7fc4', glass: '#c6eef5', balcony: '#8fd8ea', sill: '#ff8f6b', flowers: ['#ffd75e', '#e0479e'] },
+};
 const CLOTH = [['#e8483f', '#fff6e6'], ['#1f8a8c', '#fff6e6'], ['#f2a11f', '#fff6e6'], ['#6a55b0', '#fff6e6']];
 const FRUIT = [['#e8483f', '#f7932c', '#8bbf3f'], ['#f7c331', '#7d4fa0', '#e8483f'], ['#8bbf3f', '#f7932c', '#f7c331'], ['#7d4fa0', '#8bbf3f', '#e8483f']];
 
@@ -60,19 +66,19 @@ export function createScenery(c, pen, sprites) {
   }
 
   // Depth: the farther a layer, the less it moves when the camera pulls back or follows an egg.
-  // look: how far the eye has wandered down the street, in world units.
-  function backdrop(world, view, T, look = 0) {
-    if (world === 'beach') return ocean(view, T, look);
+  // look: how far the eye has wandered down the street, in world units. pan: how far the whole picture slid.
+  function backdrop(world, view, T, look = 0, pan = 0) {
+    if (world === 'beach') return ocean(view, T, look, pan);
     const col = FAR[world];
     const slide = (view - WORLD.viewW[0]) * 0.05;
     c.save();
-    c.translate(-slide * 0.5 - look * 0.03, 0);
+    c.translate(pan * 0.6 - slide * 0.5 - look * 0.03, 0);
     sprites.draw(`skyline${world}`, 100, -470, 2100, 470, (k) => skyline(k, col));
     c.restore();
     c.fillStyle = col.haze;
-    for (let x = 200; x < 1900; x += 150) c.fillRect(x - slide * 1.6 - look * 0.06, -150 - ((x * 7) % 130), 120, 300);
+    for (let x = 200; x < 1900; x += 150) c.fillRect(x + pan * 0.5 - slide * 1.6 - look * 0.06, -150 - ((x * 7) % 130), 120, 300);
     c.save();
-    c.translate(-slide - look * 0.1, 0);
+    c.translate(pan * 0.35 - slide - look * 0.1, 0);
     sprites.draw(`blocks${world}`, 320, -320, 1560, 320, (k) => blocks(k, world, col));
     c.restore();
     if (world === 'market') lights(T);
@@ -83,7 +89,7 @@ export function createScenery(c, pen, sprites) {
       c.save();
       c.translate(-look * 0.04, PAVE.back + 6);
       hut();
-      for (const x of [420, 1370]) palm(x, T, wind);
+      for (const x of [345, 1290]) palm(x, T, wind);
       c.restore();
     }
     if (world !== 'street') return;
@@ -93,13 +99,13 @@ export function createScenery(c, pen, sprites) {
     c.restore();
   }
   // ---------- the beach ----------
-  function ocean(view, T, look) {
+  function ocean(view, T, look, pan) {
     const water = c.createLinearGradient(0, -HORIZON, 0, 0);
     water.addColorStop(0, '#1f86c4');
     water.addColorStop(0.55, '#35b1d3');
     water.addColorStop(1, '#8fe3dc');
     c.save();
-    c.translate(-look * 0.03, 0);
+    c.translate(pan * 0.6 - look * 0.03, 0);
     sprites.draw('cape', 640, -HORIZON - 62, 700, 66, (k) => { // the town at the end of the bay
       k.fillStyle = '#a9d9e4';
       k.beginPath();
@@ -227,7 +233,7 @@ export function createScenery(c, pen, sprites) {
     for (const x of [1084, 1096]) k.fillRect(x, -134, 5, 50);
     own.shape('#ff5f6d', () => { k.moveTo(994, -134); k.lineTo(1014, -160); k.lineTo(1106, -160); k.lineTo(1126, -134); k.closePath(); }, 2.6);
   });
-  function sand(view) {
+  function sand(view, deepest) {
     const { back, front } = PAVE;
     const floor = c.createLinearGradient(0, back, 0, front);
     floor.addColorStop(0, '#fbe9bd');
@@ -238,17 +244,17 @@ export function createScenery(c, pen, sprites) {
     for (let i = 0; i < 90; i++) pen.ellipse(((i * 193) % 2100) - 40, back + 10 + ((i * 37) % 34), 2.6 + (i % 3) * 1.6, 1.3);
     // the boardwalk in front
     c.fillStyle = '#c4935c';
-    c.fillRect(-50, front, view + 1000, 220);
+    c.fillRect(-50, front, view + 1000, deepest);
     c.fillStyle = '#d9ab72';
-    for (let y = front + 9; y < 240; y += 24) c.fillRect(-50, y, view + 1000, 19);
+    for (let y = front + 9; y < deepest; y += 24) c.fillRect(-50, y, view + 1000, 19);
     c.fillStyle = '#e8c08a';
     c.fillRect(-50, front, view + 1000, 7);
     c.fillStyle = 'rgba(43,37,64,.22)';
     c.fillRect(-50, front + 7, view + 1000, 3);
-    for (let y = front + 9, r = 0; y < 240; y += 24, r++) for (let x = r % 2 ? 90 : 0; x < view + 200; x += 180) c.fillRect(x, y, 2.4, 19);
+    for (let y = front + 9, r = 0; y < deepest; y += 24, r++) for (let x = r % 2 ? 90 : 0; x < view + 200; x += 180) c.fillRect(x, y, 2.4, 19);
   }
   // Behind the people: the poles, and what lies in the shade.
-  const towels = () => sprites.draw('towels', 480, -150, 1110, 172, (k, own) => WORLDS.beach.awnings.forEach((a, i) => {
+  const towels = () => sprites.draw('towels', 440, -170, 830, 192, (k, own) => WORLDS.beach.awnings.forEach((a, i) => {
     const x = (a.x0 + a.x1) / 2;
     k.fillStyle = 'rgba(43,37,64,.16)';
     own.ellipse(x + 14, 6, 62, 8);
@@ -375,8 +381,9 @@ export function createScenery(c, pen, sprites) {
     }
   }
 
-  function street(world, view = 1700) {
-    if (world === 'beach') return sand(view);
+  // deepest: how far below the pavement the picture goes, in world units.
+  function street(world, view = 1700, deepest = 230) {
+    if (world === 'beach') return sand(view, deepest + 10);
     const market = world === 'market';
     const { back, front } = PAVE;
     const floor = c.createLinearGradient(0, back, 0, front);
@@ -414,6 +421,30 @@ export function createScenery(c, pen, sprites) {
       c.roundRect(x, 60, 56, 5, 2.5);
       c.fill();
     }
+    if (deepest > 118) nearSide(market, view, deepest);
+  }
+  // The pavement on our side of the road.
+  function nearSide(market, view, deepest) {
+    for (let i = 0; i * 110 < view + 200; i++) {
+      c.fillStyle = market ? (i % 2 ? '#cfa066' : '#e0b87c') : i % 2 ? '#f5f5f0' : '#3f7cac';
+      c.fillRect(-50 + i * 110, 104, 110, 12);
+    }
+    c.fillStyle = market ? '#ecd3a0' : '#d9dfe5';
+    c.fillRect(-50, 116, view + 250, deepest - 116);
+    c.fillStyle = 'rgba(43,37,64,.14)';
+    c.fillRect(-50, 116, view + 250, 5);
+    c.strokeStyle = market ? '#d2ab72' : '#b6bfc8';
+    c.lineWidth = 2;
+    c.beginPath();
+    for (let y = 116, step = 34; y < deepest; y += step, step *= 1.25) {
+      c.moveTo(-50, y);
+      c.lineTo(view + 200, y);
+    }
+    for (let x = -600; x < view + 900; x += 95) {
+      c.moveTo(x, 116);
+      c.lineTo(PAVE.vx + (x - PAVE.vx) * ((deepest - PAVE.vy) / (116 - PAVE.vy)), deepest);
+    }
+    c.stroke();
   }
 
   function distanceMarks(view) {
@@ -514,9 +545,9 @@ export function createScenery(c, pen, sprites) {
     c.closePath();
     c.fill();
   }
-  function building(floor, T) {
-    sprites.draw(`building${floor}`, -62, -676, 330, 680, (k, own) => paintBuilding(k, own, floor));
-    for (const y of [-92, ...WORLD.handY.map((hand) => -hand - 28)]) flowers(y === -92 ? 30 : 28, y, T + y);
+  function building(floor, T, world = 'street') {
+    sprites.draw(`building${world}${floor}`, -62, -676, 330, 680, (k, own) => paintBuilding(k, own, floor, world));
+    for (const y of [-92, ...WORLD.handY.map((hand) => -hand - 28)]) flowers(y === -92 ? 30 : 28, y, T + y, HOUSES[world].flowers);
     laundry(-WORLD.handY[0] + 46, T);
     cat(116, -WORLD.handY[2] + 9, T);
   }
@@ -542,24 +573,25 @@ export function createScenery(c, pen, sprites) {
   function openDoor() {
     pen.shape('#3a2f4d', () => c.roundRect(116, -92, 54, 92, [24, 24, 0, 0]), 3);
   }
-  function flowers(x, y, T) {
+  function flowers(x, y, T, colors) {
     for (let i = 0; i < 4; i++) {
       const fx = x + 5 + i * 12 + Math.sin(T * 1.7 + i) * 1.2;
-      c.fillStyle = i % 2 ? '#ff6b8b' : '#fff';
+      c.fillStyle = colors[i % 2];
       pen.circle(fx, y + 44, 6);
       c.fillStyle = YOLK;
       pen.circle(fx, y + 44, 2);
     }
   }
-  function paintBuilding(c, pen, floor) {
+  function paintBuilding(c, pen, floor, world) {
+    const look = HOUSES[world];
     const W = 200;
     const H = 600;
     const wall = c.createLinearGradient(0, 0, W, 0);
-    wall.addColorStop(0, '#fbaabd');
-    wall.addColorStop(0.8, '#f48da6');
-    wall.addColorStop(1, '#dd718d');
+    wall.addColorStop(0, look.wall[0]);
+    wall.addColorStop(0.8, look.wall[1]);
+    wall.addColorStop(1, look.wall[2]);
     // the side of the building, turned away from the sun: it has a body, not just a front
-    pen.shape('#c8607e', () => {
+    pen.shape(look.side, () => {
       c.moveTo(W, 0);
       c.lineTo(W, -H);
       c.lineTo(W + 20, -H - 12);
@@ -569,6 +601,13 @@ export function createScenery(c, pen, sprites) {
     c.fillStyle = 'rgba(255,255,255,.12)';
     for (let y = -H + 40; y < -30; y += 74) c.fillRect(W + 6, y + 4, 9, 22);
     pen.shape(wall, () => c.rect(-60, -H, W + 60, H), 3);
+    if (world === 'market') stones(c, W, H);
+    if (world === 'beach') { // a blue foot, and thin lines between the floors
+      c.fillStyle = look.wood;
+      c.fillRect(-58, -26, W + 56, 25);
+      c.fillStyle = 'rgba(47,127,196,.35)';
+      for (const y of WORLD.handY) c.fillRect(-58, -y + 49, W + 56, 5);
+    }
     const air = c.createLinearGradient(0, -H, 0, 0); // brighter up in the sun, darker where it meets the ground
     air.addColorStop(0, 'rgba(255,255,255,.14)');
     air.addColorStop(0.55, 'rgba(255,255,255,0)');
@@ -582,18 +621,11 @@ export function createScenery(c, pen, sprites) {
     c.fillStyle = eave;
     c.fillRect(-58, -H + 2, W + 56, 26);
     c.fillStyle = 'rgba(255,255,255,.16)';
-    for (let y = -H + 60; y < -20; y += 74) for (const x of [4, 88]) c.fillRect(x + (y % 5), y, 15, 4);
-    pen.shape('#fff3ea', () => c.roundRect(-60, -H - 14, W + 70, 16, 4), 3);
-    pen.shape('#f4f4f0', () => c.roundRect(40, -H - 50, 74, 24, 12), 3); // solar water heater
-    pen.shape('#345c7d', () => {
-      c.moveTo(118, -H - 16);
-      c.lineTo(160, -H - 50);
-      c.lineTo(170, -H - 50);
-      c.lineTo(150, -H - 16);
-      c.closePath();
-    }, 3);
-    pen.shape('#fff3ea', () => c.roundRect(108, -100, 70, 100, [30, 30, 0, 0]), 3); // door
-    pen.shape('#1f8a8c', () => c.roundRect(116, -92, 54, 92, [24, 24, 0, 0]), 3);
+    if (world === 'street') for (let y = -H + 60; y < -20; y += 74) for (const x of [4, 88]) c.fillRect(x + (y % 5), y, 15, 4);
+    roof(c, pen, W, H, world, look);
+    pen.shape(look.trim, () => c.roundRect(108, -100, 70, 100, [30, 30, 0, 0]), 3); // door
+    if (world === 'market') arch(c, 143, -65, 27, 35);
+    pen.shape(look.wood, () => c.roundRect(116, -92, 54, 92, [24, 24, 0, 0]), 3);
     c.fillStyle = 'rgba(255,255,255,.16)';
     c.beginPath();
     c.roundRect(123, -82, 17, 34, [10, 2, 2, 2]);
@@ -601,43 +633,144 @@ export function createScenery(c, pen, sprites) {
     c.fill();
     c.fillStyle = YOLK;
     pen.circle(161, -38, 4);
-    flowerWindow(c, pen, 30, -92, false);
+    if (world === 'beach') porch(c, pen);
+    flowerWindow(c, pen, 30, -92, false, look, world);
     for (let f = 0; f < 3; f++) {
       const y = -WORLD.handY[f];
-      flowerWindow(c, pen, 28, y - 28, f === floor);
-      pen.shape(f === floor ? '#ffe9a8' : '#7fd1cf', () => c.roundRect(106, y - 62, 72, 108, [10, 10, 0, 0]), 3, false); // balcony door
+      flowerWindow(c, pen, 28, y - 28, f === floor, look, world);
+      pen.shape(f === floor ? '#ffe9a8' : look.balcony, () => c.roundRect(106, y - 62, 72, 108, [10, 10, 0, 0]), 3, false); // balcony door
       recess(c, 107.5, y - 60.5, 69, 105);
       c.fillStyle = 'rgba(255,255,255,.3)';
       pen.poly(112, y - 8, 134, y - 56, 142, y - 56, 112, y + 12);
       c.fillStyle = 'rgba(43,37,64,.25)';
       c.fillRect(140, y - 60, 3, 104);
-      pen.shape('#e9d9cc', () => { // the slab's end, seen from the side
+      pen.shape(look.slab, () => { // the slab's end, seen from the side
         c.moveTo(240, y + 47);
         c.lineTo(254, y + 39);
         c.lineTo(254, y + 51);
         c.lineTo(240, y + 59);
         c.closePath();
       }, 2.4);
-      pen.shape('#fff3ea', () => c.roundRect(92, y + 46, 150, 13, 4), 3);
+      pen.shape(look.trim, () => c.roundRect(92, y + 46, 150, 13, 4), 3);
       const under = c.createLinearGradient(0, y + 58, 0, y + 92); // the slab's shadow on the wall
       under.addColorStop(0, 'rgba(43,37,64,.24)');
       under.addColorStop(1, 'rgba(43,37,64,0)');
       c.fillStyle = under;
       c.fillRect(96, y + 58, W - 97.5, 34);
+      if (world === 'market') for (const x of [214, 232]) pen.line(INK, 3, () => { // iron brackets
+        c.moveTo(W, y + 84);
+        c.quadraticCurveTo(x - 4, y + 82, x, y + 60);
+      });
       rail(98, 238, y + 46, c, pen);
     }
+    if (world === 'beach') for (const [x, y, n] of [[8, -H + 14, 9], [90, -H + 10, 7], [196, -84, 8]]) climber(c, pen, x, y, n);
   }
-  function flowerWindow(c, pen, x, y, lit) {
-    pen.shape(lit ? '#ffe9a8' : '#bfe9ea', () => c.roundRect(x, y, 46, 50, 5), 2.6, false);
+  function roof(c, pen, W, H, world, look) {
+    if (world === 'street') {
+      pen.shape(look.trim, () => c.roundRect(-60, -H - 14, W + 70, 16, 4), 3);
+      pen.shape('#f4f4f0', () => c.roundRect(40, -H - 50, 74, 24, 12), 3); // solar water heater
+      pen.shape('#345c7d', () => {
+        c.moveTo(118, -H - 16);
+        c.lineTo(160, -H - 50);
+        c.lineTo(170, -H - 50);
+        c.lineTo(150, -H - 16);
+        c.closePath();
+      }, 3);
+      return;
+    }
+    if (world === 'market') { // a stone dome behind a low wall with teeth
+      pen.shape('#f3e2b8', () => { c.arc(76, -H - 14, 40, Math.PI, 0); c.closePath(); }, 3);
+      pen.line(INK, 3, () => { c.moveTo(76, -H - 54); c.lineTo(76, -H - 66); });
+      pen.shape(YOLK, () => c.arc(76, -H - 67, 4, 0, 7), 2);
+      pen.shape('#6b7f8c', () => c.roundRect(142, -H - 52, 30, 40, 6), 3); // the water tank
+      for (let x = -56; x < W; x += 34) pen.shape(look.trim, () => c.rect(x, -H - 24, 20, 14), 2.6);
+      pen.shape(look.trim, () => c.roundRect(-60, -H - 14, W + 70, 16, 2), 3);
+      return;
+    }
+    pen.line(INK, 6, () => { c.moveTo(66, -H - 10); c.lineTo(66, -H - 52); }); // a parasol and a surfboard on the roof
+    for (let i = 0; i < 4; i++) pen.shape(i % 2 ? '#fff' : '#ff5f6d', () => {
+      c.moveTo(66, -H - 70);
+      c.quadraticCurveTo(66 + (i - 2) * 22, -H - 66, 66 + (i - 2) * 23, -H - 40);
+      c.lineTo(66 + (i - 1) * 23, -H - 40);
+      c.quadraticCurveTo(66 + (i - 1) * 22, -H - 66, 66, -H - 70);
+      c.closePath();
+    }, 2.4);
+    pen.shape('#ffd75e', () => c.ellipse(150, -H - 38, 11, 34, 0.16, 0, 7), 2.8);
+    pen.line('#ff8f6b', 3, () => { c.moveTo(154, -H - 66); c.lineTo(145, -H - 12); });
+    pen.shape(look.trim, () => c.roundRect(-60, -H - 14, W + 72, 16, 8), 3);
+    c.fillStyle = look.wood;
+    c.fillRect(-56, -H - 5, W + 62, 4);
+  }
+  // Rows of cut stone, no two alike.
+  function stones(c, W, H) {
+    for (let y = -H + 6, row = 0; y < -4; y += 25, row++) {
+      for (let x = -58 - (row % 2) * 22, i = row * 5; x < W; i++) {
+        const w = 34 + ((i * 29) % 23);
+        const to = Math.min(W - 2, x + w);
+        if (to > -58) {
+          c.fillStyle = ['rgba(255,255,255,.2)', 'rgba(150,105,45,.13)', 'rgba(255,255,255,.07)', 'rgba(150,105,45,.05)'][(i * 7) % 4];
+          c.fillRect(Math.max(-58, x), y, to - Math.max(-58, x) - 2, 23);
+          c.fillStyle = 'rgba(120,82,35,.3)';
+          c.fillRect(to - 2, y, 2, 23);
+        }
+        x += w;
+      }
+      c.fillStyle = 'rgba(120,82,35,.3)';
+      c.fillRect(-58, y + 23, W + 56, 2);
+    }
+  }
+  // Joints between the stones of an arch.
+  function arch(c, x, y, r0, r1) {
+    c.strokeStyle = 'rgba(120,82,35,.55)';
+    c.lineWidth = 2;
+    c.beginPath();
+    for (let a = Math.PI * 1.08; a < Math.PI * 1.95; a += Math.PI * 0.14) {
+      c.moveTo(x + Math.cos(a) * r0, y + Math.sin(a) * r0);
+      c.lineTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1);
+    }
+    c.stroke();
+  }
+  // The striped cloth over the door.
+  function porch(c, pen) {
+    for (let i = 0; i < 6; i++) pen.shape(i % 2 ? '#fff' : '#2f7fc4', () => {
+      const [a, b] = [106 + i * 12.6, 118.6 + i * 12.6];
+      c.moveTo(a + (143 - a) * 0.16, -124);
+      c.lineTo(b + (143 - b) * 0.16, -124);
+      c.lineTo(b, -100);
+      c.quadraticCurveTo((a + b) / 2, -91, a, -100);
+      c.closePath();
+    }, 2);
+  }
+  // Bougainvillea: leaves, then flowers on them.
+  function climber(c, pen, x, y, n) {
+    const at = (i, k) => [x + (((i * 37 + k * 13) % 17) - 8), y + i * 8.5 + ((k * 11) % 5)];
+    for (const [k, color, r] of [[0, '#3f9160', 8], [1, '#e0479e', 6], [2, '#ff7cc0', 3.6]]) {
+      c.fillStyle = color;
+      for (let i = 0; i < n; i++) pen.circle(...at(i, k), r * (1 - (i / n) * 0.35));
+    }
+  }
+  function flowerWindow(c, pen, x, y, lit, look = HOUSES.street, world = 'street') {
+    if (world === 'market') { // a flat stone arch above
+      pen.shape(look.trim, () => {
+        c.moveTo(x - 8, y + 2);
+        c.lineTo(x - 5, y - 12);
+        c.quadraticCurveTo(x + 23, y - 22, x + 51, y - 12);
+        c.lineTo(x + 54, y + 2);
+        c.closePath();
+      }, 2.4);
+      c.fillStyle = 'rgba(120,82,35,.45)';
+      for (const dx of [8, 20, 26, 38]) c.fillRect(x + dx, y - 13, 1.8, 13);
+    }
+    pen.shape(lit ? '#ffe9a8' : look.glass, () => c.roundRect(x, y, 46, 50, 5), 2.6, false);
     recess(c, x + 1.5, y + 1.5, 43, 47);
     c.fillStyle = 'rgba(255,255,255,.5)';
     pen.poly(x + 5, y + 30, x + 22, y + 4, x + 30, y + 4, x + 5, y + 42);
     for (const sx of [x - 14, x + 47]) {
-      pen.shape('#1f8a8c', () => c.roundRect(sx, y, 13, 50, 2));
+      pen.shape(look.wood, () => c.roundRect(sx, y, 13, 50, 2));
       c.fillStyle = 'rgba(255,255,255,.2)';
       for (let i = 7; i < 46; i += 8) c.fillRect(sx + 3, y + i, 7, 2);
     }
-    pen.shape('#c9673f', () => c.roundRect(x - 4, y + 50, 54, 9, 2));
+    pen.shape(look.sill, () => c.roundRect(x - 4, y + 50, 54, 9, 2));
   }
   // A hole in the wall is in shadow at its top and its lit side.
   function recess(c, x, y, w, h) {

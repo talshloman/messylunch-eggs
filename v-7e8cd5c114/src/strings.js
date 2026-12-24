@@ -22,6 +22,21 @@ export const HE = {
     menu: 'בתפריט הדפדפן (⋮) בוחרים "הוספה למסך הבית". אין כזה? פותחים את המשחק בכרום.',
   },
   play: 'יאללה, לזרוק',
+  sign: ['ביצים', 'מהמרפסת'],
+  teach: { drag: 'גוררים אחורה ומשחררים', tap: 'לוחצים על מי שרוצים לפגוע בו', call: 'מישהו מתקשר למשטרה! פגיעה בזמן מנתקת' },
+  album: {
+    open: (n, all) => `האלבום: ${n} מתוך ${all}`,
+    name: {
+      walker: 'עובר אורח', granny: 'סבתא', suit: 'איש עסקים', police: 'שוטר', guard: 'מציל', courier: 'שליח', dog: 'כלב רעב', neighbor: 'השכנה', jumper: 'קופץ', detective: 'בלש', boss: 'המפקד',
+      bird: 'יונה', gull: 'שחף', drone: 'רחפן', plane: 'מטוס משלוחים', dragon: 'דרקון',
+      clown: 'ליצן', robot: 'רובוט', wizard: 'קוסם', king: 'מלך', diver: 'צוללן', pirate: 'שודד ים', alien: 'חייזר', gold: 'איש הזהב',
+    },
+    times: (n) => (n === 1 ? 'פגיעה אחת' : `${n} פגיעות`),
+    missing: 'עוד לא',
+    rare: (world) => (world ? `נדיר, ${HE.at[world]}` : 'נדיר מאוד'),
+    seen: (name) => `נדיר! ${name} עובר ברחוב`,
+    found: (names, more) => `חדש באלבום: ${names}${more ? ` ועוד ${more}` : ''}`,
+  },
   hint: { street: '', market: 'סוכך מגן על מי שמתחתיו. ביצה שקופצת ממנו ופוגעת שווה כפול.', beach: 'גל סוחף את כולם, שחף חוטף ביצים, וביצה שקופצת משמשייה שווה כפול.' },
   beach: {
     inside: { police: 'המציל במדרגות!' },
@@ -188,7 +203,7 @@ export const HE = {
     level: (n) => `להגיע לשלב ${n}`,
   },
   sound: (on) => `צליל: ${on ? 'פועל' : 'כבוי'}`,
-  stats: (on) => `נתונים אנונימיים: ${on ? 'פועל' : 'כבוי'}`,
+  send: (on) => `נתונים אנונימיים: ${on ? 'פועל' : 'כבוי'}`,
   meters: (n) => `${n} מ׳`,
 };
 
@@ -213,6 +228,21 @@ export const EN = {
     menu: 'In the browser menu (⋮) choose "Add to Home screen". Not there? Open the game in Chrome.',
   },
   play: 'Start throwing',
+  sign: ['Eggs from', 'the Balcony'],
+  teach: { drag: 'Drag back and let go', tap: 'Tap whoever you want to hit', call: 'Somebody calls the police! Hit them in time to cut it' },
+  album: {
+    open: (n, all) => `Album: ${n} of ${all}`,
+    name: {
+      walker: 'Passer-by', granny: 'Granny', suit: 'Suit', police: 'Cop', guard: 'Lifeguard', courier: 'Courier', dog: 'Hungry dog', neighbor: 'Neighbor', jumper: 'Jumper', detective: 'Detective', boss: 'Commander',
+      bird: 'Pigeon', gull: 'Seagull', drone: 'Drone', plane: 'Delivery plane', dragon: 'Dragon',
+      clown: 'Clown', robot: 'Robot', wizard: 'Wizard', king: 'King', diver: 'Diver', pirate: 'Pirate', alien: 'Alien', gold: 'Golden one',
+    },
+    times: (n) => (n === 1 ? '1 hit' : `${n} hits`),
+    missing: 'Not yet',
+    rare: (world) => (world ? `Rare, ${EN.at[world]}` : 'Very rare'),
+    seen: (name) => `Rare! ${name} on the street`,
+    found: (names, more) => `New in the album: ${names}${more ? ` and ${more} more` : ''}`,
+  },
   hint: { street: '', market: 'Awnings shield whoever is under them. Bounce an egg off one for a double score.', beach: 'Waves carry everybody, seagulls catch eggs, and a bounce off a parasol scores double.' },
   beach: {
     inside: { police: 'A lifeguard on the stairs!' },
@@ -378,7 +408,7 @@ export const EN = {
     level: (n) => `Reach level ${n}`,
   },
   sound: (on) => `Sound: ${on ? 'on' : 'off'}`,
-  stats: (on) => `Anonymous data: ${on ? 'on' : 'off'}`,
+  send: (on) => `Anonymous data: ${on ? 'on' : 'off'}`,
   meters: (n) => `${n} m`,
 };
 

@@ -8,6 +8,9 @@ export const APP = Object.freeze({
   // One Umami website for both games: umamiPath and the egg_ names keep them apart.
   umamiWebsiteId: '3a2d3c02-2d85-4d75-89ab-e1fde1dded01',
   umamiPath: '/egg-balcony',
+  // Cloudflare Web Analytics, the same site as the home page. The token is public too.
+  visitsHost: 'eggs.messylunch.com',
+  visitsToken: 'f0116cd2423540abb2c6a89add72ec22',
   // "Neighbours", two players at once. false hides the invitation button,
   // if the room server (server/room.js) ever has trouble.
   together: true,
@@ -36,11 +39,11 @@ export const WORLD = Object.freeze({
 export const WORLDS = Object.freeze({
   street: { awnings: [] },
   market: {
-    awnings: [[500, 610], [790, 910], [1090, 1210], [1400, 1520]].map(([x0, x1]) => ({ x0, x1, y: 152 })),
+    awnings: [[500, 610], [790, 910], [1090, 1200]].map(([x0, x1]) => ({ x0, x1, y: 152 })),
   },
-  // Parasols work like awnings, but the sea keeps moving everybody.
+  // Parasols work like awnings, but the sea keeps moving everybody. The same from both buildings, and clear of them.
   beach: {
-    awnings: [[520, 615], [800, 895], [1150, 1245], [1450, 1545]].map(([x0, x1]) => ({ x0, x1, y: 150 })),
+    awnings: [[470, 565], [802, 898], [1135, 1230]].map(([x0, x1]) => ({ x0, x1, y: 150 })),
   },
 });
 // The beach. A wave washes over the sand now and then: a warning, then it carries everybody one way.

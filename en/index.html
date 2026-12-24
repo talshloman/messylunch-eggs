@@ -1,5 +1,5 @@
 <!doctype html>
-<html data-offline="35dfc1814cb6" lang="en" dir="ltr">
+<html data-offline="6ebb85fc4ae1" lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://static.cloudflareinsights.com/beacon.min.js; worker-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src https://cloud.umami.is https://cloudflareinsights.com/cdn-cgi/rum; base-uri 'none'; form-action 'none'">
@@ -74,33 +74,36 @@
  "datePublished": "2026-12-16"
 }
 </script>
-<link rel="stylesheet" href="../v-865836d87e/styles.css">
-<link rel="modulepreload" href="../v-865836d87e/src/air.js">
-<link rel="modulepreload" href="../v-865836d87e/src/analytics.js">
-<link rel="modulepreload" href="../v-865836d87e/src/audio.js">
-<link rel="modulepreload" href="../v-865836d87e/src/cards.js">
-<link rel="modulepreload" href="../v-865836d87e/src/cast.js">
-<link rel="modulepreload" href="../v-865836d87e/src/compat.js">
-<link rel="modulepreload" href="../v-865836d87e/src/config.js">
-<link rel="modulepreload" href="../v-865836d87e/src/daily.js">
-<link rel="modulepreload" href="../v-865836d87e/src/duel.js">
-<link rel="modulepreload" href="../v-865836d87e/src/engine.js">
-<link rel="modulepreload" href="../v-865836d87e/src/flyers.js">
-<link rel="modulepreload" href="../v-865836d87e/src/fullscreen.js">
-<link rel="modulepreload" href="../v-865836d87e/src/heli.js">
-<link rel="modulepreload" href="../v-865836d87e/src/input.js">
-<link rel="modulepreload" href="../v-865836d87e/src/install.js">
-<link rel="modulepreload" href="../v-865836d87e/src/main.js">
-<link rel="modulepreload" href="../v-865836d87e/src/missions.js">
-<link rel="modulepreload" href="../v-865836d87e/src/moved.js">
-<link rel="modulepreload" href="../v-865836d87e/src/pen.js">
-<link rel="modulepreload" href="../v-865836d87e/src/pigeons.js">
-<link rel="modulepreload" href="../v-865836d87e/src/render.js">
-<link rel="modulepreload" href="../v-865836d87e/src/scenery.js">
-<link rel="modulepreload" href="../v-865836d87e/src/side.js">
-<link rel="modulepreload" href="../v-865836d87e/src/strings.js">
-<link rel="modulepreload" href="../v-865836d87e/src/visits.js">
-<link rel="modulepreload" href="../v-865836d87e/src/weather.js">
+<link rel="stylesheet" href="../v-7e8cd5c114/styles.css">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/air.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/album.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/analytics.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/audio.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/cards.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/cast.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/compat.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/config.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/daily.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/duel.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/engine.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/flyers.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/fullscreen.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/heli.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/input.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/install.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/laundry.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/main.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/missions.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/moved.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/pen.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/pigeons.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/portraits.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/render.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/scenery.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/side.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/strings.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/visits.js">
+<link rel="modulepreload" href="../v-7e8cd5c114/src/weather.js">
 </head>
 <body>
 <canvas id="street" tabindex="0" role="application" aria-label="The street below your balcony. Arrows aim, Space throws, R opens a new carton, W and S escape to another floor, P pauses."></canvas>
@@ -134,46 +137,63 @@
 <p id="toast" role="status"></p>
 
 <main>
-  <section id="start" class="panel" aria-labelledby="start-title">
-    <div class="intro">
+  <section id="start" class="home" aria-labelledby="start-title">
+    <svg id="laundry" aria-hidden="true"></svg>
     <h1 id="start-title">Eggs from the Balcony</h1>
-    <p class="small age">Ages 8 and up. Only in the game: never throw things at people.</p>
-    <p id="rotate">More fun sideways: turn your phone</p>
-    <ul>
-      <li>Drag back and let go to throw. Farther hits score more.</li>
-      <li>Somebody calling the police? Hit them in time to cut the call.</li>
-      <li>They got in? Pay points to escape by rope or ladder.</li>
-    </ul>
+    <div class="tools">
+      <button type="button" id="btn-settings" aria-label="Settings" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#icon-gear"/></svg></button>
+      <button type="button" data-toggle="sound" data-icon><svg aria-hidden="true"><use href="#icon-sound"/></svg></button>
+      <a href="../" lang="he" hreflang="he">עברית</a>
     </div>
     <div class="launch">
       <p id="dare" hidden><strong>A friend challenges you</strong><span id="dare-score"></span><small>Same street, same passers-by</small></p>
-      <fieldset id="worlds">
-        <legend>Where to?</legend>
-        <label><input type="radio" name="world" value="street" checked><span>Street</span></label>
-        <label><input type="radio" name="world" value="market"><span>Market</span></label>
-        <label><input type="radio" name="world" value="beach"><span>Beach</span></label>
-        <label><input type="radio" name="world" value="daily"><span>Daily</span></label>
-      </fieldset>
       <button type="button" id="btn-play" class="primary">Start throwing</button>
       <a id="btn-together" href="together/" hidden><strong>Invite a friend</strong><small>Team up or face off</small></a>
+      <fieldset id="worlds">
+        <legend>Where to?</legend>
+        <label><input type="radio" name="world" value="street" checked><span><img src="../img/place-street.jpg" alt="" width="320" height="240"><b>Street</b></span></label>
+        <label><input type="radio" name="world" value="market"><span><img src="../img/place-market.jpg" alt="" width="320" height="240"><b>Market</b></span></label>
+        <label><input type="radio" name="world" value="beach"><span><img src="../img/place-beach.jpg" alt="" width="320" height="240"><b>Beach</b></span></label>
+        <label id="tile-daily"><input type="radio" name="world" value="daily"><span><img src="../img/place-street.jpg" alt="" width="320" height="240"><i aria-hidden="true"></i><b>Daily</b><em>New</em></span></label>
+      </fieldset>
+      <button type="button" data-solo hidden>Usual game</button>
+    </div>
+    <div class="tally">
+      <p id="start-best" class="small"></p>
+      <button type="button" id="btn-album" aria-haspopup="dialog"></button>
     </div>
     <p id="world-hint" class="hint" role="status" hidden>Awnings shield whoever is under them. Bounce an egg off one for a double score.</p>
-    <p id="start-best" class="small"></p>
+    <p id="rotate">More fun sideways: turn your phone</p>
+    <p class="age">Ages 8 and up. Only in the game: never throw things at people.</p>
+  </section>
+
+  <dialog id="settings" class="panel" aria-labelledby="settings-title">
+    <h2 id="settings-title">Settings</h2>
+    <div class="switches">
+      <button type="button" data-toggle="easy"></button>
+      <p id="easy-hint" class="hint" role="status" hidden>A slower street, and a tap on a spot throws there. Separate record.</p>
+      <button type="button" data-toggle="sound"></button>
+      <button type="button" data-toggle="send"></button>
+      <button type="button" data-side></button>
+      <button type="button" id="btn-install" hidden>Install</button>
+      <p id="install-hint" class="hint" role="status" hidden></p>
+    </div>
     <p class="keys">Keyboard: arrows aim, Space throws, W and S escape, H helicopter, E the cupboard, P pauses.</p>
     <div class="row">
-      <button type="button" data-toggle="sound"></button>
-      <button type="button" data-side></button>
-      <button type="button" data-toggle="easy"></button>
-      <button type="button" data-toggle="send"></button>
-      <button type="button" id="btn-install" hidden>Install</button>
-      <button type="button" data-solo hidden>Usual game</button>
       <a href="guide.html">How to play</a>
       <a href="../privacy.html#en">Privacy</a>
-      <a href="../" lang="he" hreflang="he">עברית</a>
+      <button type="button" id="btn-settings-close" class="primary">Close</button>
     </div>
-    <p id="install-hint" class="hint" role="status" hidden></p>
-    <p id="easy-hint" class="hint" role="status" hidden>A slower street, and a tap on a spot throws there. Separate record.</p>
-  </section>
+  </dialog>
+
+  <dialog id="album" class="panel" aria-labelledby="album-title">
+    <div class="head">
+      <h2 id="album-title"></h2>
+      <button type="button" id="btn-album-close">Close</button>
+    </div>
+    <p class="hint">Whoever you hit goes into the album. The rare ones pass by only now and then.</p>
+    <ul id="album-list"></ul>
+  </dialog>
 
   <section id="cards" class="panel" role="dialog" aria-modal="true" aria-labelledby="cards-title" hidden>
     <h2 id="cards-title"></h2>
@@ -226,11 +246,21 @@
       <button type="button" id="btn-ask-yes">Yes, send</button>
       <button type="button" id="btn-ask-no">No, thanks</button>
     </div>
-    <p class="hint">You can change this any time on the first screen. <a href="../privacy.html#en" target="_blank" rel="noopener">What exactly is sent?</a></p>
+    <p class="hint">You can change this any time in the settings on the first screen. <a href="../privacy.html#en" target="_blank" rel="noopener">What exactly is sent?</a></p>
   </section>
 </main>
+<div id="teach" aria-hidden="true" hidden>
+  <svg viewBox="0 0 60 70"><path d="M22 66c-8-8-14-16-18-24-2-5 4-9 8-5l7 8V10c0-7 10-7 10 0v18c1-5 9-5 10 1 1-4 9-4 10 2 1-3 8-3 8 3v15c0 9-4 13-6 17z" fill="#fff" stroke="#2b2540" stroke-width="3.4" stroke-linejoin="round"/></svg>
+</div>
+<p id="teach-text" aria-hidden="true" hidden></p>
+<div id="splat" aria-hidden="true" hidden>
+  <svg class="edge" viewBox="0 0 400 60" preserveAspectRatio="none"><path d="M0 60V34C20 6 44 4 62 30s34 20 52-4 46-26 66 2 36 26 58 2 44-34 68-4 34 22 50 4 32-10 44 6v24z" fill="#fffdf6"/></svg>
+  <svg class="yolk" viewBox="-60 -60 120 120"><circle r="50" fill="#ffb703" stroke="#2b2540" stroke-width="5"/><path d="M-34-14A37 37 0 0 1-8-36" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/></svg>
+</div>
 
 <svg hidden aria-hidden="true">
+  <symbol id="icon-gear" viewBox="0 0 24 24"><g fill="none" stroke="#2b2540" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><path d="M12 1.500V5M12 19v3.500M1.500 12H5M19 12h3.500M4.600 4.600 7 7M17 17l2.400 2.400M4.600 19.400 7 17M17 7l2.400-2.400"/></g></symbol>
+  <symbol id="icon-sound" viewBox="0 0 24 24"><g fill="none" stroke="#2b2540" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M3 9v6h4l6 5V4L7 9z" fill="#ffb703"/><path class="on" d="M17 8.500q3 3.500 0 7"/><path class="off" d="M16.500 9l5 6M21.500 9l-5 6" stroke="#d7263d"/></g></symbol>
   <symbol id="card-double" viewBox="0 0 44 44"><g fill="none" stroke="#2b2540" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><ellipse cx="15" cy="25" rx="9" ry="11" fill="#fffaf0"/><ellipse cx="28" cy="18" rx="9" ry="11" fill="#ffb703"/></g></symbol>
   <symbol id="card-quick" viewBox="0 0 44 44"><g fill="none" stroke="#2b2540" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M24 4 10 24h9l-4 16 16-22h-9l5-14z" fill="#ffb703"/></g></symbol>
   <symbol id="card-eggs" viewBox="0 0 44 44"><g fill="none" stroke="#2b2540" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><rect x="4" y="22" width="36" height="16" rx="5" fill="#b9c7a5"/><ellipse cx="13" cy="19" rx="6" ry="8" fill="#fffaf0"/><ellipse cx="31" cy="19" rx="6" ry="8" fill="#fffaf0"/></g></symbol>
@@ -242,8 +272,8 @@
   <symbol id="card-ammo" viewBox="0 0 44 44"><g fill="none" stroke="#2b2540" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><rect x="5" y="14" width="34" height="26" rx="4" fill="#c48d52"/><path d="M5 22h34"/><circle cx="14" cy="11" r="6" fill="#e8483f"/><circle cx="29" cy="11" r="6" fill="#5bb5e0"/></g></symbol>
 </svg>
 <p id="from-file" hidden>The game does not open straight from its file. Double-click play.cmd in the same folder instead.</p>
-<script src="../v-865836d87e/src/oops.js"></script>
-<script src="../v-865836d87e/src/from-file.js"></script>
-<script type="module" src="../v-865836d87e/src/main.js"></script>
+<script src="../v-7e8cd5c114/src/oops.js"></script>
+<script src="../v-7e8cd5c114/src/from-file.js"></script>
+<script type="module" src="../v-7e8cd5c114/src/main.js"></script>
 </body>
 </html>

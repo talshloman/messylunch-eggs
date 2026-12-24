@@ -1,6 +1,7 @@
 // Game rules only: no DOM, no drawing, no clock. Same seed + same inputs = same game.
 import { WORLD, WORLDS, RULES, PEOPLE, AIR, SPECIALS, GUESTS, BOSS, HOP, DRAGON, WAVE, GUARD, rulesFor } from './config.js';
 import { offer, cartonOf, reloadTime, stairsTime, callTime, slipTime, priceOf, doubled } from './cards.js';
+import { rareOf } from './album.js';
 import { airY, touchesAir, nextFlight, flightGap, makeFlight, follow, glide, tickDrone, popped, giveEggs, spill } from './air.js';
 
 export function random(seed) {
@@ -446,6 +447,8 @@ function spawn(g, dt) {
         g.known[type] = true;
       }
       const p = addPerson(g, type, fromRight ? right : -60, fromRight ? -1 : 1, rand);
+      if (g.heli && type === 'walker') p.rare = rareOf(g.world, random(Math.imul(g.seed ^ g.passed, 0x85ebca6b))()); // only a costume, on its own dice: the street stays the same
+      if (p.rare) emit(g, 'rare', { who: p.rare });
       if (g.twist?.umbrellas) p.umbrella ||= rand() < g.twist.umbrellas;
     }
   }
@@ -699,7 +702,7 @@ function award(g, p, e, base) {
 
 function hit(g, p, e) {
   const def = PEOPLE[p.type];
-  const at = { x: p.x, y: e.y, who: p.type, id: p.id, from: Math.sign(e.vx) || 1, trick: !!e.bounced, kind: e.kind ?? 'egg', up: p.up ?? 0 };
+  const at = { x: p.x, y: e.y, who: p.type, id: p.id, from: Math.sign(e.vx) || 1, trick: !!e.bounced, kind: e.kind ?? 'egg', up: p.up ?? 0, rare: p.rare };
   if (p.umbrella && e.kind !== 'tomato') { // a tomato goes straight through
     p.umbrella = false;
     if (!e.gift) g.stats.blocked += 1;
