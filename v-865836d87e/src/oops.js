@@ -31,9 +31,9 @@
   function allowed() {
     try {
       var d = JSON.parse(localStorage.getItem('egg-balcony:v1') || '{}');
-      return !d || d.stats !== false;
+      return !!d && d.send === true;
     } catch (e) {
-      return true; // no storage: statistics are on by default
+      return false; // no storage: nobody turned it on
     }
   }
 

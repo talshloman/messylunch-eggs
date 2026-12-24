@@ -1,9 +1,9 @@
 <!doctype html>
-<html data-offline="73752f03be8b" lang="he" dir="rtl">
+<html data-offline="35dfc1814cb6" lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src https://cloud.umami.is; base-uri 'none'; form-action 'none'">
-<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://static.cloudflareinsights.com/beacon.min.js; worker-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src https://cloud.umami.is https://cloudflareinsights.com/cdn-cgi/rum; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#5cbfe0">
 <title>ביצים מהמרפסת: משחק דפדפן חינמי בעברית</title>
@@ -93,32 +93,33 @@
  ]
 }
 </script>
-<link rel="stylesheet" href="v-f99401ad6d/styles.css">
-<link rel="modulepreload" href="v-f99401ad6d/src/air.js">
-<link rel="modulepreload" href="v-f99401ad6d/src/analytics.js">
-<link rel="modulepreload" href="v-f99401ad6d/src/audio.js">
-<link rel="modulepreload" href="v-f99401ad6d/src/cards.js">
-<link rel="modulepreload" href="v-f99401ad6d/src/cast.js">
-<link rel="modulepreload" href="v-f99401ad6d/src/compat.js">
-<link rel="modulepreload" href="v-f99401ad6d/src/config.js">
-<link rel="modulepreload" href="v-f99401ad6d/src/daily.js">
-<link rel="modulepreload" href="v-f99401ad6d/src/duel.js">
-<link rel="modulepreload" href="v-f99401ad6d/src/engine.js">
-<link rel="modulepreload" href="v-f99401ad6d/src/flyers.js">
-<link rel="modulepreload" href="v-f99401ad6d/src/fullscreen.js">
-<link rel="modulepreload" href="v-f99401ad6d/src/heli.js">
-<link rel="modulepreload" href="v-f99401ad6d/src/input.js">
-<link rel="modulepreload" href="v-f99401ad6d/src/install.js">
-<link rel="modulepreload" href="v-f99401ad6d/src/main.js">
-<link rel="modulepreload" href="v-f99401ad6d/src/missions.js">
-<link rel="modulepreload" href="v-f99401ad6d/src/moved.js">
-<link rel="modulepreload" href="v-f99401ad6d/src/pen.js">
-<link rel="modulepreload" href="v-f99401ad6d/src/pigeons.js">
-<link rel="modulepreload" href="v-f99401ad6d/src/render.js">
-<link rel="modulepreload" href="v-f99401ad6d/src/scenery.js">
-<link rel="modulepreload" href="v-f99401ad6d/src/side.js">
-<link rel="modulepreload" href="v-f99401ad6d/src/strings.js">
-<link rel="modulepreload" href="v-f99401ad6d/src/weather.js">
+<link rel="stylesheet" href="v-865836d87e/styles.css">
+<link rel="modulepreload" href="v-865836d87e/src/air.js">
+<link rel="modulepreload" href="v-865836d87e/src/analytics.js">
+<link rel="modulepreload" href="v-865836d87e/src/audio.js">
+<link rel="modulepreload" href="v-865836d87e/src/cards.js">
+<link rel="modulepreload" href="v-865836d87e/src/cast.js">
+<link rel="modulepreload" href="v-865836d87e/src/compat.js">
+<link rel="modulepreload" href="v-865836d87e/src/config.js">
+<link rel="modulepreload" href="v-865836d87e/src/daily.js">
+<link rel="modulepreload" href="v-865836d87e/src/duel.js">
+<link rel="modulepreload" href="v-865836d87e/src/engine.js">
+<link rel="modulepreload" href="v-865836d87e/src/flyers.js">
+<link rel="modulepreload" href="v-865836d87e/src/fullscreen.js">
+<link rel="modulepreload" href="v-865836d87e/src/heli.js">
+<link rel="modulepreload" href="v-865836d87e/src/input.js">
+<link rel="modulepreload" href="v-865836d87e/src/install.js">
+<link rel="modulepreload" href="v-865836d87e/src/main.js">
+<link rel="modulepreload" href="v-865836d87e/src/missions.js">
+<link rel="modulepreload" href="v-865836d87e/src/moved.js">
+<link rel="modulepreload" href="v-865836d87e/src/pen.js">
+<link rel="modulepreload" href="v-865836d87e/src/pigeons.js">
+<link rel="modulepreload" href="v-865836d87e/src/render.js">
+<link rel="modulepreload" href="v-865836d87e/src/scenery.js">
+<link rel="modulepreload" href="v-865836d87e/src/side.js">
+<link rel="modulepreload" href="v-865836d87e/src/strings.js">
+<link rel="modulepreload" href="v-865836d87e/src/visits.js">
+<link rel="modulepreload" href="v-865836d87e/src/weather.js">
 </head>
 <body>
 <canvas id="street" tabindex="0" role="application" aria-label="הרחוב שמתחת למרפסת. חצים מכוונים, רווח זורק, R פותח תבנית חדשה, W ו-S בורחים לקומה אחרת, P עוצר."></canvas>
@@ -235,6 +236,17 @@
       <button type="button" data-home>למסך הראשי</button>
     </div>
   </section>
+
+  <section id="ask" class="panel" role="dialog" aria-modal="true" aria-labelledby="ask-title" aria-describedby="ask-text ask-child" tabindex="-1" hidden>
+    <h2 id="ask-title">לעזור לנו לשפר את המשחק?</h2>
+    <p id="ask-text">אם כן, המשחק ישלח לנו מה קורה בסיבובים ומה נתקע. בלי שם.</p>
+    <p id="ask-child" class="small">ילדים: שואלים קודם הורה.</p>
+    <div class="answers">
+      <button type="button" id="btn-ask-yes">כן, לשלוח</button>
+      <button type="button" id="btn-ask-no">לא, תודה</button>
+    </div>
+    <p class="hint">אפשר לשנות בכל רגע במסך הפתיחה. <a href="privacy.html" target="_blank" rel="noopener">מה בדיוק נשלח?</a></p>
+  </section>
 </main>
 
 <svg hidden aria-hidden="true">
@@ -249,8 +261,8 @@
   <symbol id="card-ammo" viewBox="0 0 44 44"><g fill="none" stroke="#2b2540" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><rect x="5" y="14" width="34" height="26" rx="4" fill="#c48d52"/><path d="M5 22h34"/><circle cx="14" cy="11" r="6" fill="#e8483f"/><circle cx="29" cy="11" r="6" fill="#5bb5e0"/></g></symbol>
 </svg>
 <p id="from-file" hidden>המשחק לא נפתח ישירות מהקובץ. לחיצה כפולה על play.cmd באותה תיקייה תפעיל אותו.</p>
-<script src="v-f99401ad6d/src/oops.js"></script>
-<script src="v-f99401ad6d/src/from-file.js"></script>
-<script type="module" src="v-f99401ad6d/src/main.js"></script>
+<script src="v-865836d87e/src/oops.js"></script>
+<script src="v-865836d87e/src/from-file.js"></script>
+<script type="module" src="v-865836d87e/src/main.js"></script>
 </body>
 </html>

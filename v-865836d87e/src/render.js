@@ -1,6 +1,6 @@
 // Puts a frame together: camera, places, people, eggs and effects.
 // Draws the game state on a canvas. Never changes the game.
-import { WORLD, RULES, PEOPLE, BOSS } from './config.js';
+import { WORLD, RULES, PEOPLE, BOSS, WAVE, GUARD } from './config.js';
 import { callTime } from './cards.js';
 import { hand, viewWidth, throwSpeed, isThreat, windOf } from './engine.js';
 import { INK, YOLK, WHITE, clamp, easeOut, spring, createPen, createSprites } from './pen.js';
@@ -88,6 +88,12 @@ export function createRenderer(canvas, flip = () => false) {
       cast.mirror();
       pigeons.reset();
     }
+    if (e.type === 'wave') puddles = []; // the sea cleans up
+    if (e.type === 'snatch') {
+      ring(e.x, e.y);
+      text(e.x, e.y + 34, words.snatch, '#fff', 25);
+    }
+    if (e.type === 'unguarded') text(e.x, 170, words.unguarded, '#7ee0a1', 27);
     if (['miss', 'hit', 'awning', 'splash', 'pop'].includes(e.type) && e.x != null) pigeons.scare(e.x);
     if (e.type === 'escape') text(330, hand(g).y + 60, `-${e.cost}`, '#ff8a8a', 32);
     if (e.type === 'throw') cast.onThrow();
@@ -97,7 +103,7 @@ export function createRenderer(canvas, flip = () => false) {
       if (puddles.length > 14) puddles.shift();
     }
     if (e.type === 'awning') {
-      scenery.dent(e.x, e.splat ? 260 : 420);
+      scenery.dent(g.world, e.x, e.splat ? 260 : 420);
       if (e.splat) burst(e.x, e.y, 7, 1, e.kind);
       else ring(e.x, e.y);
     }
@@ -120,7 +126,7 @@ export function createRenderer(canvas, flip = () => false) {
       burst(e.x, e.y, 9);
       ring(e.x, e.y);
       text(e.x, Math.min(e.y, hand(g).y - 15) + 30, `+${e.points}`, YOLK, 32);
-      if (!calm.matches) shake = e.kind === 'bird' ? 3 : 8;
+      if (!calm.matches) shake = e.kind === 'bird' || e.kind === 'gull' ? 3 : 8;
     }
     if (e.type === 'soaked') {
       burst(e.x, e.y, 20, 1.2, 'tomato');
@@ -218,12 +224,20 @@ export function createRenderer(canvas, flip = () => false) {
       c.translate(-punchAt.x, punchAt.y);
     }
     scenery.backdrop(g.world, view, T, look.x);
-    scenery.street(g.world);
+    scenery.street(g.world, view);
+    const beach = g.world === 'beach';
+    const { warn = 0, t = 0, dir = 0 } = g.wave ?? {};
+    const wet = t > 0 ? Math.min(1, Math.sin((Math.PI * t) / WAVE.time) * 1.5) : 0;
+    if (beach) scenery.shore(view, T, wet, warn > 0 ? 1 - warn / WAVE.warn : Math.max(0, 1 - t * 3) * (t > 0 ? 1 : 0), dir);
+    if (warn > 0) pull(dir);
     scenery.trees(g.world, T, look.x, windOf(g));
-    pigeons.step(g.frozen > 0 ? 0 : dt, view); // frozen with everybody else
-    pigeons.draw(T, -12);
+    if (!beach) {
+      pigeons.step(g.frozen > 0 ? 0 : dt, view); // frozen with everybody else
+      pigeons.draw(T, -12);
+    }
     scenery.buildingShadow();
     if (g.world === 'market') scenery.stalls();
+    if (beach) scenery.towels();
     scenery.distanceMarks(view);
     for (const p of puddles) {
       p.age += dt;
@@ -249,7 +263,9 @@ export function createRenderer(canvas, flip = () => false) {
     const order = [...g.people].sort((a, b) => (a.look % 4) - (b.look % 4) || a.id - b.id);
     for (const p of order) if (p.state !== 'search' && !(p.state === 'inside' && p.x <= WORLD.stairsX)) cast.person(p, g, dt, T, eye);
     if (g.frozen > 0) for (const p of order) if (!indoors.includes(p)) iceFeet(p, chill(g.frozen));
+    if (beach) scenery.splashes(view, T, wet, order.filter((p) => !indoors.includes(p)));
     if (g.world === 'market') scenery.awnings(dt, T);
+    if (beach) scenery.parasols(dt, T);
     if (w / s > view + 1) scenery.corner(view); // a wide, short screen: people come from behind it
     shadows(g);
     flyers.draw(g.air, T, dt);
@@ -273,6 +289,24 @@ export function createRenderer(canvas, flip = () => false) {
     daylight(g);
     if (g.frozen > 0) frost(g.frozen);
     if (flight >= 0) heli.cloud(flight, w, h);
+  }
+
+  // Which way the next wave pulls: arrows on the sand, for whoever wants to aim ahead of it.
+  function pull(dir) {
+    const push = calm.matches ? 0 : 7 * Math.sin(T * 14) * dir; // moves, never fades: see-through lines are slow
+    for (let x = 400; x < view - 40; x += 240) {
+      pen.shape('#fff', () => {
+        const at = (dx, y) => [x + push + dx * dir, y];
+        c.moveTo(...at(-26, -5));
+        c.lineTo(...at(4, -5));
+        c.lineTo(...at(4, -13));
+        c.lineTo(...at(26, 1));
+        c.lineTo(...at(4, 15));
+        c.lineTo(...at(4, 7));
+        c.lineTo(...at(-26, 7));
+        c.closePath();
+      }, 2.4, false);
+    }
   }
 
   // The frozen street: a cold blue light, and frost creeping in from the edges. In fast, out slowly.
@@ -565,13 +599,18 @@ export function createRenderer(canvas, flip = () => false) {
       c.roundRect(p.x - 43, y + 15, Math.max(6, 86 * share), 9, 4);
       c.fill();
       if (p.state === 'whistle') alarm(p.x, y - 18, 1 - p.timer / BOSS.whistle.time, () => {
-        pen.shape(YOLK, () => c.arc(-3, 3, 7.5, 0, 7), 2.2);
-        pen.shape(YOLK, () => c.roundRect(-3, -5, 15, 7, 2), 2.2);
+        pen.shape(YOLK, () => c.arc(-3, 3, 7.5, 0, 7), 2.2, false);
+        pen.shape(YOLK, () => c.roundRect(-3, -5, 15, 7, 2), 2.2, false);
       });
     } else if (p.state === 'aim') {
       alarm(p.x, y, 1 - p.timer / PEOPLE.neighbor.aim, () => sprites.tomato(0, 0));
     } else if (p.state === 'angry') {
       pen.label('!', p.x, y + 14 - (calm.matches ? 0 : Math.abs(Math.sin(T * 9)) * 7), 44, '#ff4d4d');
+    } else if (p.type === 'police' && p.state === 'whistle') {
+      alarm(p.x, y, 1 - p.timer / GUARD.time, () => {
+        pen.shape(YOLK, () => c.arc(-3, 3, 7.5, 0, 7), 2.2, false);
+        pen.shape(YOLK, () => c.roundRect(-3, -5, 15, 7, 2), 2.2, false);
+      });
     } else if (p.type === 'police' && p.state !== 'flee' && p.state !== 'leave') {
       const need = PEOPLE.police.hits - p.hits; // eggs still needed
       for (let i = 0; i < PEOPLE.police.hits; i++) {

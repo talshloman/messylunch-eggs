@@ -20,6 +20,8 @@ function foot(u, reach, lift) {
 }
 
 export function createCast(c, pen, calm, sprites) {
+  let beach = false; // there the officers are lifeguards
+  const dress = (p) => (beach && p.type === 'police' ? 'guard' : p.type);
   let moods = new Map(); // how each body moves right now, by person id
   const BIG = 1.42; // the commander: the same skeleton, larger
   const hero = { arm: 0, sway: spring(180, 15), recoil: spring(240, 13), power: 0, duck: 0, thrown: 9, pop: 1 };
@@ -50,6 +52,7 @@ export function createCast(c, pen, calm, sprites) {
   // ---------- people ----------
   // eye: the nearest egg in the air, or null
   function person(p, g, dt, T, eye) {
+    beach = g.world === 'beach';
     if (p.type === 'dog') return dog(p, dt, T);
     const big = p.type === 'boss' ? BIG : 1;
     const rides = p.type === 'courier';
@@ -117,8 +120,8 @@ export function createCast(c, pen, calm, sprites) {
       c.translate(0, -14 + press);
     }
 
-    const legs = { walker: PANTS[p.look % PANTS.length], granny: '#8b6f9c', suit: '#353d58', police: '#1f3363', courier: '#3b4468', jumper: '#3c6270', neighbor: '#5d7396', detective: '#5c4a38', boss: '#22264a' }[p.type];
-    const body = { walker: SHIRTS[p.look % SHIRTS.length], granny: '#b98ed0', suit: '#4d567a', police: '#2f63b8', courier: '#ff8a3c', jumper: '#a4d233', neighbor: '#e2574c', detective: '#c49a62', boss: '#343a78' }[p.type];
+    const legs = { walker: PANTS[p.look % PANTS.length], granny: '#8b6f9c', suit: '#353d58', police: '#1f3363', courier: '#3b4468', jumper: '#3c6270', neighbor: '#5d7396', detective: '#5c4a38', boss: '#22264a', guard: SKINS[(p.look >> 1) % SKINS.length] }[dress(p)];
+    const body = { walker: SHIRTS[p.look % SHIRTS.length], granny: '#b98ed0', suit: '#4d567a', police: '#2f63b8', courier: '#ff8a3c', jumper: '#a4d233', neighbor: '#e2574c', detective: '#c49a62', boss: '#343a78', guard: '#ffd23f' }[dress(p)];
     const skin = SKINS[(p.look >> 1) % SKINS.length];
     const shoes = p.type === 'walker' || rides ? WHITE : INK;
     const hip = -H * 0.38;
@@ -184,7 +187,7 @@ export function createCast(c, pen, calm, sprites) {
     };
     arm(m.hb, -5);
 
-    const kind = p.type === 'walker' ? p.look % SHIRTS.length : '';
+    const kind = dress(p) === 'guard' ? 'guard' : p.type === 'walker' ? p.look % SHIRTS.length : '';
     sprites.draw(`torso${p.type}${kind}`, -24, neck - 6, 48, hip - neck + 32, (k, own) => torso(k, own, p, body, neck, hip));
     if (p.type !== 'granny') {
       c.save(); // the near leg goes over the shirt hem
@@ -198,7 +201,7 @@ export function createCast(c, pen, calm, sprites) {
 
     if (p.state === 'call') pen.shape('#2c2c34', () => c.roundRect(m.hf[0] - 3, m.hf[1] - 11, 7, 16, 2), 1.6);
     if (p.state === 'aim') sprites.tomato(m.hf[0] - 3, m.hf[1] - 8, 0.85);
-    if (p.state === 'whistle') pen.shape(YOLK, () => c.roundRect(m.hf[0] - 1, m.hf[1] - 5, 12, 7, 3), 2);
+    if (p.state === 'whistle') pen.shape(YOLK, () => c.roundRect(m.hf[0] - 1, m.hf[1] - 5, 12, 7, 3), 2, false);
     if (p.type === 'detective' && p.state === 'walk') {
       const [x, y] = m.hb; // a folded newspaper under the arm
       c.save();
@@ -232,6 +235,16 @@ export function createCast(c, pen, calm, sprites) {
   function shield(x, y) {
     c.save();
     c.translate(x, y);
+    if (beach) { // a rescue board
+      sprites.draw('board', -11, -44, 23, 80, (k, own) => {
+        own.shape('#e8362f', () => k.ellipse(0, -4, 8.5, 37, 0, 0, 7), 2.6);
+        k.fillStyle = '#fff';
+        k.fillRect(-7, -14, 14, 6);
+        k.fillRect(-7, 0, 14, 6);
+      });
+      c.restore();
+      return;
+    }
     sprites.draw('shield', -10, -37, 21, 68, (k, own) => {
       own.shape('#9cc3e6', () => k.roundRect(-7, -34, 15, 62, 7), 2.6);
       k.fillStyle = 'rgba(255,255,255,.55)';
@@ -353,7 +366,7 @@ export function createCast(c, pen, calm, sprites) {
     const neck = -(p.type === 'boss' ? PEOPLE.boss.h / BIG : PEOPLE[p.type].h) * 0.68;
     c.save();
     c.translate(x, y - neck + 2);
-    pen.shape({ police: '#2f63b8', detective: '#c49a62', boss: '#343a78' }[p.type] ?? '#4d567a', () => c.roundRect(-15, neck - 1, 30, 40, [11, 11, 0, 0]));
+    pen.shape({ police: '#2f63b8', detective: '#c49a62', boss: '#343a78', guard: '#ffd23f' }[dress(p)] ?? '#4d567a', () => c.roundRect(-15, neck - 1, 30, 40, [11, 11, 0, 0]));
     head(p, null, mood(p), neck, skin, 0, T, null, false);
     c.restore();
   }
@@ -385,7 +398,12 @@ export function createCast(c, pen, calm, sprites) {
       c.fillStyle = '#e0334a';
       pen.poly(4, neck + 3, 9, neck + 3, 7.5, neck + 20);
     }
-    if (p.type === 'police') {
+    if (dress(p) === 'guard') { // a yellow shirt, red shorts
+      c.fillStyle = '#e8362f';
+      c.fillRect(-16, hip - 7, 34, 20);
+      c.fillRect(2, neck + 8, 4, 12);
+      c.fillRect(-2, neck + 12, 12, 4);
+    } else if (p.type === 'police') {
       c.fillStyle = '#16203f';
       c.fillRect(-14, hip - 2, 30, 5);
       c.fillStyle = YOLK;
@@ -445,7 +463,7 @@ export function createCast(c, pen, calm, sprites) {
       sprites.draw(`tail${tone}`, -16, -8, 22, 26, (k, own) => own.shape(tone, () => k.ellipse(-5, 5, 5, 11, 0.5, 0, 7), 2.2));
       c.restore();
     }
-    sprites.draw(`head${p.type}${p.look % 16}`, -24, y - 28, 52, 50, (k, own) => face(k, own, p, y, skin, tone));
+    sprites.draw(`head${dress(p)}${p.look % 16}`, -24, y - 28, 52, 50, (k, own) => face(k, own, p, y, skin, tone));
     expression(p, y, T, eye, shock);
   }
   // The part of a head that never changes.
@@ -453,7 +471,13 @@ export function createCast(c, pen, calm, sprites) {
     pen.shape(skin, () => c.ellipse(0, y, 16, 16.5, 0, 0, 7));
     c.fillStyle = 'rgba(240,96,90,.28)';
     pen.circle(9, y + 6, 3.6);
-    if (p.type === 'police') {
+    if (dress(p) === 'guard') { // a red cap
+      pen.shape('#e8362f', () => { c.arc(-1, y - 5, 16.5, Math.PI * 0.97, Math.PI * 1.97); c.closePath(); });
+      pen.shape('#c42a26', () => c.roundRect(6, y - 9, 19, 4.5, 2), 2);
+      c.fillStyle = '#fff';
+      c.fillRect(1, y - 18, 3.4, 9);
+      c.fillRect(-1.8, y - 15.2, 9, 3.4);
+    } else if (p.type === 'police') {
       pen.shape('#1f3363', () => c.roundRect(-17, y - 21, 33, 13, [11, 11, 3, 3]));
       pen.shape(INK, () => c.roundRect(5, y - 10, 19, 4, 2), 0);
       c.fillStyle = YOLK;

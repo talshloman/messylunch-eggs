@@ -6,7 +6,7 @@ export function createFlyers(c, pen, calm, sprites) {
   let bits = []; // feathers, a wrecked drone
 
   function onEvent(e) {
-    if (e.type === 'pop' && e.kind === 'bird') {
+    if (e.type === 'pop' && (e.kind === 'bird' || e.kind === 'gull')) {
       for (let i = 0; i < 7; i++) bits.push({ kind: 'feather', x: e.x, y: e.y, vx: Math.random() * 180 - 90, vy: 40 + Math.random() * 90, size: 5 + Math.random() * 4, rot: Math.random() * 6, t: 0, life: 1.6 });
     }
     if (e.type === 'pop' && e.kind === 'dragon') for (let i = 0; i < 6; i++) bits.push({ kind: 'smoke', x: e.x - 40 + i * 6, y: e.y, vx: Math.random() * 90 - 60, vy: 20 + Math.random() * 60, size: 7 + Math.random() * 6, rot: 0, t: 0, life: 1.1 });
@@ -72,6 +72,7 @@ export function createFlyers(c, pen, calm, sprites) {
     }
     c.scale(a.dir, 1);
     if (a.type === 'bird') pigeon(a);
+    else if (a.type === 'gull') gull(a);
     else plane(a, T);
     c.restore();
   }
@@ -107,6 +108,36 @@ export function createFlyers(c, pen, calm, sprites) {
     c.save();
     c.translate(0, 2);
     wing('#c3cbdc');
+    c.restore();
+  }
+  // A seagull: long bent wings, and our egg in its beak once it has caught one.
+  function gull(a) {
+    const flap = calm.matches ? -0.3 : Math.sin(a.age * (a.state === 'leave' ? 24 : a.full ? 13 : 8) + a.id);
+    const wing = (color, tip) => {
+      pen.shape(color, () => {
+        c.moveTo(-9, -3);
+        c.quadraticCurveTo(-13, -20 * flap - 9, -23, -20 * flap - 8);
+        c.quadraticCurveTo(-31, -15 * flap - 5, -41, -30 * flap - 1);
+        c.quadraticCurveTo(-22, -10 * flap - 1, 10, -1);
+        c.closePath();
+      }, 2.2, false);
+      c.fillStyle = tip;
+      pen.poly(-41, -30 * flap - 1, -31, -17 * flap - 4, -30, -14 * flap - 1);
+    };
+    wing('#a9b6c6', INK);
+    sprites.draw('gull', -38, -22, 80, 42, (k, own) => {
+      own.shape('#e9eef4', () => { k.moveTo(-17, -4); k.lineTo(-33, -5); k.lineTo(-31, 5); k.closePath(); }, 2.2);
+      own.shape('#fff', () => k.ellipse(0, 1, 22, 10.5, -0.1, 0, 7), 2.4);
+      own.shape('#fff', () => k.ellipse(19, -7, 9.5, 9, 0, 0, 7), 2.4);
+      own.shape('#ff9f2e', () => { k.moveTo(27, -9); k.lineTo(39, -4); k.lineTo(36, -1); k.lineTo(26, -3); k.closePath(); }, 1.8);
+      k.fillStyle = INK;
+      own.circle(21, -9, 2);
+      k.fillRect(16, -14, 9, 2);
+    });
+    if (a.full) sprites.egg(38, 3, Math.PI / 2, 1, 0.8);
+    c.save();
+    c.translate(1, 1);
+    wing('#d3dce6', INK);
     c.restore();
   }
   // A small round dragon. It looks to the right; its cheeks fill up before it breathes.

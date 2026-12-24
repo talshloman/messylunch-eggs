@@ -8,6 +8,9 @@ export const APP = Object.freeze({
   // One Umami website for both games: umamiPath and the egg_ names keep them apart.
   umamiWebsiteId: '3a2d3c02-2d85-4d75-89ab-e1fde1dded01',
   umamiPath: '/egg-balcony',
+  // Cloudflare Web Analytics, the same site as the home page. The token is public too.
+  visitsHost: 'eggs.messylunch.com',
+  visitsToken: 'f0116cd2423540abb2c6a89add72ec22',
   // "Neighbours", two players at once. false hides the invitation button,
   // if the room server (server/room.js) ever has trouble.
   together: true,
@@ -36,9 +39,17 @@ export const WORLD = Object.freeze({
 export const WORLDS = Object.freeze({
   street: { awnings: [] },
   market: {
-    awnings: [[500, 610], [790, 910], [1090, 1210], [1400, 1520]].map(([x0, x1]) => ({ x0, x1, y: 152 })),
+    awnings: [[500, 610], [790, 910], [1090, 1200]].map(([x0, x1]) => ({ x0, x1, y: 152 })),
+  },
+  // Parasols work like awnings, but the sea keeps moving everybody. The same from both buildings, and clear of them.
+  beach: {
+    awnings: [[470, 565], [802, 898], [1135, 1230]].map(([x0, x1]) => ({ x0, x1, y: 150 })),
   },
 });
+// The beach. A wave washes over the sand now and then: a warning, then it carries everybody one way.
+export const WAVE = Object.freeze({ first: 8, every: [10, 15], warn: 1.3, time: 1.7, push: 110 });
+// Lifeguards come instead of officers. Now and then one whistles, and unless hit in time they all run.
+export const GUARD = Object.freeze({ from: 4, first: 3, every: 14, time: 1.5, run: 2, pace: 1.4 });
 
 export const RULES = Object.freeze({
   eggs: 6,
@@ -128,6 +139,7 @@ export const BOSS = Object.freeze({
 // low, high: where it flies, compared to the throwing hand.
 export const AIR = Object.freeze({
   bird: { speed: 150, rx: 24, ry: 17, points: 25, low: -115, high: -45, sway: 14 }, // gets in the way
+  gull: { speed: 125, rx: 28, ry: 18, points: 30, low: -115, high: -45, sway: 13, reach: 88 }, // the beach's bird: catches one egg on its way, then its mouth is full
   drone: { speed: 170, rx: 32, ry: 18, points: 40, low: -95, high: -55, sway: 5 }, // films, then calls officers
   dragon: { speed: 165, rx: 50, ry: 34, points: 30, low: -75, high: -40, sway: 9 }, // breathes fire at us: no throwing for a while
   plane: { speed: 235, rx: 50, ry: 22, points: 60, low: -30, high: 5, sway: 8 }, // a hit makes it drop eggs
@@ -200,8 +212,14 @@ export const TWISTS = Object.freeze({
   night: { calls: 0.5, patrol: 13 }, // fewer see you, more officers stroll by
 });
 
-// The rules of a level on a day with a twist.
-export function rulesFor(level, twist) {
+// The rules of a level, on a day with a twist, in a place.
+export function rulesFor(level, twist, world) {
+  const r = twisted(level, twist);
+  if (world !== 'beach') return r;
+  const { bird, ...kinds } = r.air.kinds; // seagulls instead of pigeons
+  return { ...r, air: { ...r.air, kinds: { gull: bird, ...kinds }, fresh: r.air.fresh === 'bird' ? 'gull' : r.air.fresh } };
+}
+function twisted(level, twist) {
   const r = later(levelRules(level), level);
   if (!twist) return r;
   const kinds = { ...r.air.kinds };
