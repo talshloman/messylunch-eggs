@@ -8,6 +8,9 @@ export const APP = Object.freeze({
   // One Umami website for both games: umamiPath and the egg_ names keep them apart.
   umamiWebsiteId: '3a2d3c02-2d85-4d75-89ab-e1fde1dded01',
   umamiPath: '/egg-balcony',
+  // Cloudflare Web Analytics, the same site as the home page. The token is public too.
+  visitsHost: 'eggs.messylunch.com',
+  visitsToken: 'f0116cd2423540abb2c6a89add72ec22',
   // "Neighbours", two players at once. false hides the invitation button,
   // if the room server (server/room.js) ever has trouble.
   together: true,

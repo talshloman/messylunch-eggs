@@ -3,8 +3,9 @@ import { APP, RULES, WORLDS, SPECIALS } from './config.js';
 import { createGame, step, throwEgg, startReload, aimAtPoint, intruder, escapes, escape, arm, bossOf, bossLevel } from './engine.js';
 import { CARDS, MOST_EGGS, choose, count, priceOf } from './cards.js';
 import { createRenderer } from './render.js';
-import { createInput } from './input.js';
+import { createInput, dragToAim } from './input.js';
 import { createAnalytics } from './analytics.js';
+import { countVisit } from './visits.js';
 import { audio } from './audio.js';
 import { readDuel, writeDuel, duelResult } from './duel.js';
 import { REWARD, finished, pickMissions, progress, stars } from './missions.js';
@@ -14,6 +15,9 @@ import { fillPhone } from './fullscreen.js';
 import { keepOffline, installButton } from './install.js';
 import { arrive } from './moved.js';
 import { side, sideButtons } from './side.js';
+import { ALBUM, album, metIn } from './album.js';
+import { portrait } from './portraits.js';
+import { createLaundry } from './laundry.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'egg-balcony:v1';
@@ -43,7 +47,7 @@ function stroll() {
   return createGame(newSeed(), world(), isDaily() ? today.twist : null);
 }
 let game = stroll();
-let screen = 'start'; // start | play | cards | pause | over
+let screen = 'start'; // start | play | cards | pause | over | ask
 let last = 0;
 let pending = 0;
 let live = false; // a round that was not reported yet
@@ -68,7 +72,7 @@ const stats = createAnalytics({
   config: { ...APP, version: build },
   protocol: () => location.protocol,
   hostname: () => location.hostname,
-  enabled: () => saved.stats,
+  enabled: () => saved.send,
   lang: () => document.documentElement.lang,
   screen: () => `${window.screen.width}x${window.screen.height}`,
 });
@@ -129,7 +133,8 @@ function load() {
     world: Object.keys(WORLDS).includes(d.world) ? d.world : 'street',
     easy: d.easy === true,
     sound: d.sound !== false,
-    stats: d.stats !== false,
+    send: d.send === true, // off until the player turns it on. Not the old "stats", which was on by itself
+    asked: d.asked === true, // the player already chose, here or with the button: never ask again
     daily: d.daily && typeof d.daily === 'object' ? d.daily : null, // checked by dailyState
     last: points(d.last), // the last day played, as a day number
     month: points(d.month), // 202612
@@ -137,6 +142,7 @@ function load() {
     // Points of every round put together: they open the cupboard. Whoever played before it existed starts with their records.
     total: d.total === undefined ? points(d.best) + points(d.bestEasy) + points(d.bestMarket) + points(d.bestMarketEasy) : points(d.total),
     missions: finished(d.missions), // how many times each was finished
+    album: album(d.album), // who was hit, and how many times
     ammoUsed: d.ammoUsed === true, // the cupboard has been used once: no more explaining it
   };
 }
@@ -159,13 +165,16 @@ function save() {
 
 function show(name) {
   screen = name;
-  for (const id of ['start', 'cards', 'pause', 'over']) $(id).hidden = id !== name;
+  for (const id of ['start', 'cards', 'pause', 'over', 'ask']) $(id).hidden = id !== name;
   $('hud').hidden = name === 'start';
   $('btn-pause').hidden = name !== 'play';
   $('hud').inert = name !== 'play';
   if (name === 'play') canvas.focus({ preventScroll: true });
-  else $(name).querySelector('.primary')?.focus({ preventScroll: true });
+  else ($(name).querySelector('.primary') ?? $(name)).focus({ preventScroll: true });
+  if (name !== 'start') for (const d of dialogs) d.close();
+  $('teach').hidden = $('teach-text').hidden = true;
 }
+const dialogs = [$('settings'), $('album')]; // over the first screen; the browser itself keeps the focus inside, and Escape closes
 
 // Phones only: their own share sheet. Browsers without one get the text copied.
 const canShare = () => matchMedia('(pointer: coarse)').matches && !!(navigator.share || navigator.clipboard);
@@ -210,6 +219,7 @@ function newDay() {
 }
 
 function newRound() {
+  if (screen === 'start') crack();
   leftRound();
   audio.unlock();
   fillPhone();
@@ -245,10 +255,45 @@ function newRound() {
   openedBefore = opened().length;
   live = true;
   show('play');
-  if (game.special && !saved.ammoUsed) toast(T.ammo.first(T.ammo.name[game.special]));
-  else toast(T.missions.now(missionText(missions[0])));
+  fresh = [];
+  first = !saved.total && !saved.best && !saved.bestEasy; // never scored: show how
+  lesson = first ? 0 : -1;
+  if (!first) opening();
   stats.event('egg_round_start', { world: world(), easy: saved.easy, duel: !!duel, daily: round ? round.twist.name : 'none' });
 }
+function opening() {
+  if (game.special && !saved.ammoUsed) toast(T.ammo.first(T.ammo.name[game.special]));
+  else toast(T.missions.now(missionText(missions[0])));
+}
+// The first screen breaks like an egg, and runs down off the street that is already moving behind it.
+function crack() {
+  if (calm.matches) return;
+  $('splat').hidden = false;
+  $('splat').animate([{ transform: 'none' }, { transform: 'none', offset: 0.18 }, { transform: 'translateY(118%)' }], { duration: 620, easing: 'cubic-bezier(.77, 0, .175, 1)' }).onfinish = () => ($('splat').hidden = true);
+}
+
+// The first round ever: a finger shows the throw until the player does it.
+let first = false;
+let lesson = -1; // seconds into the show, or -1
+function teach(dt) {
+  if (lesson < 0 || screen !== 'play') return null;
+  if (!lesson) $('say').textContent = $('teach-text').textContent = saved.easy ? T.teach.tap : T.teach.drag;
+  lesson += dt + 1e-6;
+  const away = !!input.aim(); // the player is trying: out of the way
+  $('teach').hidden = $('teach-text').hidden = away;
+  if (away) return null;
+  const [w, h] = [innerWidth, innerHeight];
+  const t = calm.matches ? 1.3 : lesson % 2.4;
+  const pull = Math.min(1, Math.max(0, (t - 0.35) / 0.8)) ** 0.6;
+  const back = side.right !== !!game.across ? 1 : -1;
+  const r = input.reach();
+  const [dx, dy] = saved.easy ? [0, 0] : [-0.62 * r * pull, 0.3 * r * pull];
+  const spot = saved.easy ? renderer.toScreen(700, 40) : { x: w * 0.55, y: h * (h > w ? 0.84 : 0.6) };
+  $('teach').style.opacity = t < 1.6 ? 1 : Math.max(0, 1 - (t - 1.6) * 5);
+  $('teach').style.transform = `translate(${spot.x - dx * back}px, ${spot.y + dy}px) scale(${t > 0.2 && t < 1.55 ? 0.9 : 1})`;
+  return !saved.easy && t < 1.55 ? dragToAim(dx, dy, r) : null;
+}
+
 // Back to the usual game, on a new street each time.
 function usualGame() {
   duel = null;
@@ -348,7 +393,7 @@ function finish() {
   if (s.specials) saved.ammoUsed = true;
   saved.total = Math.min(Number.MAX_SAFE_INTEGER, saved.total + Math.max(0, game.score));
   save();
-  const fresh = opened().length > openedBefore ? opened().at(-1) : null; // just opened by this round
+  const gift = opened().length > openedBefore ? opened().at(-1) : null; // just opened by this round
   if (round && record && saved.daily?.day === round.day) {
     Object.assign(saved.daily, { who: game.over.who, nth: saved.daily.tries });
     save();
@@ -363,11 +408,12 @@ function finish() {
   $('over-calls').textContent = s.callsStopped;
   // The cupboard: what just opened, else how far the next thing is. Not after a daily street or a challenge: those say enough.
   const coming = nextAmmo();
-  const news = fresh ? T.ammo.opened(T.ammo.name[fresh]) : !round && !duel && coming ? T.ammo.next(SPECIALS[coming].opens - saved.total, T.ammo.name[coming]) : '';
+  const more = fresh.length > 3 ? fresh.length - 2 : 0;
+  const news = gift ? T.ammo.opened(T.ammo.name[gift]) : fresh.length ? T.album.found(fresh.slice(0, more ? 2 : 3).map((id) => T.album.name[id]).join(', '), more) : !round && !duel && coming ? T.ammo.next(SPECIALS[coming].opens - saved.total, T.ammo.name[coming]) : '';
   $('over-ammo').textContent = news;
   $('over-ammo').hidden = !news;
-  $('over-ammo').classList.toggle('fresh', !!fresh);
-  if (fresh) {
+  $('over-ammo').classList.toggle('fresh', !!gift || fresh.length > 0);
+  if (gift) {
     renderer.celebrate();
     audio.play('record');
   }
@@ -473,8 +519,50 @@ function toast(text) {
   toastT = 1.8;
 }
 
+// Whoever is hit goes into the album: at once, so leaving in the middle keeps them.
+let fresh = []; // new in this round
+function meet(e) {
+  if (e.type === 'rare' && !saved.album[e.who]) toast(T.album.seen(T.album.name[e.who]));
+  const id = metIn(e, game.world);
+  if (!id) return;
+  saved.album[id] = (saved.album[id] ?? 0) + 1;
+  save();
+  if (saved.album[id] > 1) return;
+  fresh.push(id);
+  if (!ALBUM.find((a) => a.id === id).rare) return; // the usual ones are listed when the round ends
+  announce(T.album.found(T.album.name[id]));
+  audio.play('mission');
+}
+const owned = () => Object.keys(saved.album).length;
+function openAlbum() {
+  $('album-title').textContent = T.album.open(owned(), ALBUM.length);
+  const sharp = Math.min(2, devicePixelRatio || 1);
+  $('album-list').replaceChildren(...ALBUM.map((who) => {
+    const times = saved.album[who.id];
+    const row = document.createElement('li');
+    row.classList.toggle('missing', !times);
+    row.classList.toggle('rare', !!who.rare);
+    const picture = Object.assign(document.createElement('canvas'), { width: 84 * sharp, height: 84 * sharp });
+    picture.setAttribute('aria-hidden', 'true');
+    portrait(picture, who, !!times);
+    const line = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+    row.append(picture, line('b', times || !who.rare ? T.album.name[who.id] : '?'), line('small', times ? T.album.times(times) : who.rare ? T.album.rare(who.where.length === 1 ? who.where[0] : '') : T.album.missing));
+    return row;
+  }));
+  $('album').showModal();
+}
+
 function handle(e) {
   renderer.onEvent(e, game);
+  if (e.type === 'throw' && lesson >= 0) {
+    lesson = -1;
+    $('teach').hidden = $('teach-text').hidden = true;
+    opening();
+  }
+  if (e.type === 'call' && first) {
+    first = false;
+    announce(T.teach.call);
+  }
   if (!(e.type === 'miss' && e.gift)) audio.play(e.type); // a dozen at once would only be noise
   if (e.trick) audio.play('trick');
   if (e.type === 'hit' && !calm.matches) {
@@ -519,6 +607,7 @@ function handle(e) {
   if (e.type === 'inhale') $('say').textContent = T.inhale; // the ring shows it, screen readers hear it
   if (e.type === 'burned') announce(T.burned);
   if (e.type === 'dodged') toast(T.dodged(e.fire));
+  meet(e);
   missionsAfter(e); // last: finishing one is worth saying over anything else
   if (e.type === 'over') finish();
 }
@@ -613,9 +702,29 @@ function escapePanel() {
 }
 
 function toggle(name) {
+  if (name === 'send') saved.asked = true;
   saved[name] = !saved[name];
   save();
   settings();
+}
+// One question, once, on the way out of the first finished round: may the game send anonymous data?
+// Both answers look the same, and none is chosen in advance.
+let afterAsk = null;
+let askedAt = 0;
+const askFirst = (go) => () => {
+  if (screen !== 'over' || !stats.configured || saved.asked || saved.send) return go();
+  afterAsk = go;
+  askedAt = performance.now();
+  show('ask');
+};
+function answer(yes) {
+  if (screen !== 'ask' || performance.now() - askedAt < 500) return; // the second tap of a double tap is not an answer
+  Object.assign(saved, { asked: true, send: yes });
+  save();
+  settings();
+  if (yes) stats.pageview();
+  screen = 'over'; // go on from where the player was
+  afterAsk();
 }
 function settings() {
   document.querySelector(`[name=world][value=${pick}]`).checked = true;
@@ -624,6 +733,14 @@ function settings() {
   $('world-hint').hidden = !isDaily() && !T.hint[world()];
   $('world-hint').textContent = !isDaily() ? T.hint[world()] : left ? `${T.daily.today(today)} ${T.daily.left(left)}.` : `${T.daily.done} ${T.daily.tomorrow(dailyOf(today.day + 1))}.`;
   $('worlds').classList.toggle('fresh', s.tries === 0); // nobody played today's street yet
+  const tile = $('tile-daily');
+  if (tile) {
+    const from = document.querySelector('[value=street] + span img').src; // the English page is in a folder of its own
+    tile.querySelector('img').src = from.replace('place-street', `place-${today.world}`);
+    tile.querySelector('i').textContent = T.daily.icon[today.twist.name];
+    tile.classList.toggle('night', today.twist.name === 'night');
+  }
+  $('btn-album').textContent = T.album.open(owned(), ALBUM.length);
   $('btn-play').textContent = isDaily() && !left ? T.daily.usual : T.play;
   $('start').classList.toggle('dared', !!duel);
   $('worlds').hidden = !!duel;
@@ -635,10 +752,15 @@ function settings() {
   const score = best();
   const lines = isDaily() ? friend() > score ? [T.daily.friend(friend())] : [score && T.best(score), state().best && T.daily.best(state().best), saved.days > 1 && T.daily.days(saved.days)] : [score && !duel && T.best(score), !duel && stars(saved.missions) && T.missions.stars(stars(saved.missions))];
   $('start-best').textContent = lines.filter(Boolean).join(' · ');
-  $('easy-hint').hidden = !saved.easy || isDaily(); // the day's surprise takes its place
+  $('easy-hint').hidden = !saved.easy;
   $('install-hint').hidden = true;
   audio.setMuted(!saved.sound);
-  for (const b of document.querySelectorAll('[data-toggle]')) b.textContent = T[b.dataset.toggle](saved[b.dataset.toggle]);
+  for (const b of document.querySelectorAll('[data-toggle]')) {
+    const on = saved[b.dataset.toggle];
+    b.classList.toggle('on', on);
+    if ('icon' in b.dataset) b.setAttribute('aria-label', T[b.dataset.toggle](on));
+    else b.textContent = T[b.dataset.toggle](on);
+  }
 }
 
 // People stroll by behind the first screen.
@@ -646,6 +768,24 @@ function liveStreet(dt) {
   step(game, dt);
   game.quiet = 0; // no police before the round starts
   game.events.length = 0;
+}
+
+// The washing line follows the picture behind it: its size, and where our building ends.
+const laundry = createLaundry($('laundry'), { sign: T.sign, rtl: document.documentElement.dir === 'rtl', calm });
+let hung = '';
+function hang(dt) {
+  const [w, h] = [canvas.clientWidth, canvas.clientHeight];
+  const wall = renderer.toScreen(222, 0).x;
+  const ledge = renderer.toScreen(300, 0).x; // the arm of the thrower ends about here
+  const key = `${w}x${h} ${side.right} ${Math.round(wall)}`;
+  if (key !== hung) {
+    hung = key;
+    const from = (x) => Math.max(0, Math.round(side.right ? w - x : x));
+    const bottom = laundry.layout(w, h, Math.max(from(wall), h <= 320 ? 180 : 0), side.right);
+    $('start').style.setProperty('--rope', `${Math.round(bottom)}px`);
+    $('start').style.setProperty('--house', `${from(ledge)}px`);
+  }
+  if (!dialogs.some((d) => d.open)) laundry.step(dt, () => renderer.toScreen(262, 200), () => renderer.onEvent({ type: 'throw' }, game));
 }
 
 let resized = false;
@@ -668,24 +808,28 @@ function frame(now) {
   }
   if (screen !== 'pause' && screen !== 'cards') toastT = Math.max(0, toastT - dt);
   $('toast').classList.toggle('on', toastT > 0 && screen === 'play');
-  renderer.draw(game, screen === 'pause' || screen === 'cards' || freeze > 0 ? 0 : dt, screen === 'play' ? input.aim() : null);
+  const example = teach(dt);
+  renderer.draw(game, screen === 'pause' || screen === 'cards' || freeze > 0 ? 0 : dt, screen === 'play' ? input.aim() ?? example : null, screen !== 'start' && !saved.easy); // accessible mode taps on people: it has to see all of them
   if (screen !== 'start') hud();
+  else hang(dt);
   escapePanel();
   requestAnimationFrame(frame);
 }
 
 for (let i = 0; i < MOST_EGGS; i++) $('carton').append(document.createElement('i'));
 $('btn-play').addEventListener('click', newRound);
-$('btn-again').addEventListener('click', newRound);
+$('btn-again').addEventListener('click', askFirst(newRound));
+$('btn-ask-yes').addEventListener('click', () => answer(true));
+$('btn-ask-no').addEventListener('click', () => answer(false));
 $('btn-share').addEventListener('click', share);
 $('btn-restart').addEventListener('click', newRound);
-$('btn-daily').addEventListener('click', () => {
+$('btn-daily').addEventListener('click', askFirst(() => {
   pick = 'daily';
   settings();
   newRound();
-});
-for (const b of document.querySelectorAll('[data-solo]')) b.addEventListener('click', usualGame);
-for (const b of document.querySelectorAll('[data-home]')) b.addEventListener('click', home);
+}));
+for (const b of document.querySelectorAll('[data-solo]')) b.addEventListener('click', askFirst(usualGame));
+for (const b of document.querySelectorAll('[data-home]')) b.addEventListener('click', askFirst(home));
 $('btn-special').addEventListener('click', () => {
   if (screen === 'play') arm(game);
   canvas.focus({ preventScroll: true });
@@ -716,6 +860,13 @@ for (const r of document.querySelectorAll('[name=world]')) {
     renderer.reset();
   });
 }
+// Safari does not focus a tapped button, and a closing window gives the focus back to whoever had it.
+for (const id of ['btn-settings', 'btn-album']) $(id).addEventListener('click', () => $(id).focus({ preventScroll: true }));
+$('btn-settings').addEventListener('click', () => $('settings').showModal());
+$('btn-settings-close').addEventListener('click', () => $('settings').close());
+$('btn-album').addEventListener('click', openAlbum);
+$('btn-album-close').addEventListener('click', () => $('album').close());
+for (const d of dialogs) d.addEventListener('click', (e) => e.target === d && d.close()); // a tap beside it
 for (const b of document.querySelectorAll('[data-toggle]')) b.addEventListener('click', () => toggle(b.dataset.toggle));
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && screen === 'play') pause();
@@ -736,20 +887,21 @@ sideButtons(document.querySelectorAll('[data-side]'), (right) => {
   if (isDaily()) settings(); // which way the wind blows
   return T.side(right);
 });
-keepOffline(() => screen === 'start');
+keepOffline(() => screen === 'start' && !dialogs.some((d) => d.open));
 // Playing together needs a connection; everything else here does not.
 const offerTogether = () => ($('btn-together').hidden = !navigator.onLine || !APP.together);
 offerTogether();
 for (const e of ['online', 'offline']) addEventListener(e, offerTogether);
 installButton($('btn-install'), (how) => {
   $('install-hint').textContent = T.install[how];
-  for (const id of ['world-hint', 'easy-hint']) $(id).hidden = true; // one explanation at a time fits a phone
+  $('easy-hint').hidden = true; // one explanation at a time fits a phone
   $('install-hint').hidden = false;
 });
 settings();
 renderer.resize();
 show('start');
 stats.pageview();
+countVisit(APP);
 requestAnimationFrame(frame);
 
 // Lets automated checks on this machine read and drive the round.

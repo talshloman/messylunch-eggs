@@ -117,12 +117,14 @@ h2 { font-size: 1.7rem; line-height: 1.2; font-weight: 700; margin-bottom: 8px; 
 .row { align-items: center; }
 .row button { font-size: .9rem; border-width: 2px; padding-inline: 12px; }
 .row a { color: inherit; padding: 12px 6px; }
-.dared #btn-install, .dared #btn-together { display: none; } /* a challenge comes first, and low screens have no room for both */
 a:focus-visible { outline: 4px solid var(--teal); border-radius: 6px; }
 .keys, .hint { font-size: .95rem; margin-top: 12px; }
 @media (pointer: coarse), (max-height: 430px) { .keys { display: none; } }
 .small { font-size: 1.1rem; font-weight: 700; margin-top: 12px; }
 .small:empty { display: none; }
+#ask { outline: none; }
+#ask a { color: inherit; }
+.answers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
 .hint, .small { text-wrap: balance; }
 .big { font-size: 3.6rem; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
 /* The missions of the round: rows, or side by side on a wide, low screen. */
@@ -153,8 +155,6 @@ fieldset span { display: grid; place-items: center; min-height: 46px; min-width:
 fieldset label:first-of-type span { border-start-start-radius: 14px; border-end-start-radius: 14px; }
 fieldset label:last-of-type span { border-start-end-radius: 14px; border-end-end-radius: 14px; }
 fieldset label + label span { border-inline-start: 0; }
-#worlds span { min-width: 74px; padding-inline: 8px; }
-#worlds.fresh label:last-of-type input:not(:checked) + span { background: var(--yolk); } /* today's street is still waiting */
 fieldset input:checked + span { background: var(--ink); color: #fff; }
 fieldset input:focus-visible + span { outline: 4px solid var(--teal); outline-offset: 2px; }
 
@@ -175,7 +175,6 @@ fieldset input:focus-visible + span { outline: 4px solid var(--teal); outline-of
 .cards small { font-size: .8rem; }
 @media (hover: hover) and (pointer: fine) { .cards button:hover { background: #fff3cf; } }
 
-#rotate { display: none; font-size: .95rem; margin-top: 6px; padding: 4px 10px; border-radius: 10px; background: #dff5ee; }
 
 /* Phones held upright. Everything stays playable; the score and the warning get a row each. */
 @media (orientation: portrait) and (max-width: 700px) {
@@ -190,7 +189,7 @@ fieldset input:focus-visible + span { outline: 4px solid var(--teal); outline-of
   .flip #escape { margin: 0; }
   #escape { order: 9; flex: 1 0 100%; width: auto; margin: 0; }
   .ways { grid-auto-flow: column; grid-auto-columns: 1fr; }
-  #toast { top: 57%; width: max-content; max-width: calc(100% - 24px); font-size: 1.15rem; line-height: 1.3; white-space: normal; text-wrap: balance; text-align: center; border-radius: 22px; }
+  #toast { top: 44%; width: max-content; max-width: calc(100% - 24px); font-size: 1.15rem; line-height: 1.3; white-space: normal; text-wrap: balance; text-align: center; border-radius: 22px; }
   /* No room for both on a narrow upright phone: while somebody is on the stairs, the way out wins. */
   body:has(#escape:not([hidden])) #toast { visibility: hidden; }
   .panel { padding: 14px 16px; }
@@ -213,7 +212,6 @@ fieldset input:focus-visible + span { outline: 4px solid var(--teal); outline-of
   .row button { padding-inline: 5px; font-size: .78rem; }
   .row a { padding: 6px 2px; font-size: .82rem; }
 }
-@media (orientation: portrait) and (max-width: 700px) and (pointer: coarse) { #start:not(.dared) #rotate { display: block; } }
 
 /* Phones held sideways, with the browser's own bars taking height. */
 @media (max-height: 540px) and (orientation: landscape) { /* also tablets held sideways: about 485 high under the tabs */
@@ -261,14 +259,6 @@ fieldset input:focus-visible + span { outline: 4px solid var(--teal); outline-of
   #start .intro { grid-column: 1; grid-row: 1; }
   #start .launch { grid-column: 2; grid-row: 1; }
 }
-/* The smallest screens: playing alone and with a friend share one line. */
-@media (max-height: 320px) and (orientation: landscape), (orientation: portrait) and (max-width: 700px) and (max-height: 660px) {
-  #start:not(.dared) .launch:has(#btn-together:not([hidden])) { display: grid; grid-template-columns: auto auto; gap: 8px; justify-content: center; }
-  .launch:has(#btn-together:not([hidden])) #worlds { grid-column: 1 / -1; justify-self: center; }
-  .launch #btn-play { padding-inline: 14px; font-size: 1.15rem; }
-  #btn-together { align-content: center; padding-inline: 12px; }
-  #btn-together small { display: none; }
-}
 /* The shortest screens have no height for a second row of small buttons. */
 @media (max-height: 320px) and (orientation: landscape) {
   .row { gap: 4px; }
@@ -280,13 +270,167 @@ fieldset input:focus-visible + span { outline: 4px solid var(--teal); outline-of
 @media (orientation: portrait) and (max-width: 345px) {
   #over dl { display: none; } /* the missions say more */
   .panel { padding: 6px 10px; }
-  #start #rotate { display: none !important; }
-  #start .intro ul { font-size: .82rem; line-height: 1.25; gap: 3px; margin: 3px 0 6px; }
-  .launch #btn-play { padding-inline: 8px; font-size: 1.05rem; min-height: 48px; }
-  #btn-together { padding-inline: 8px; font-size: .95rem; }
-  .row { gap: 5px; }
-  .row button { padding-inline: 5px; font-size: .76rem; }
+  .row { gap: 4px; }
+  .row button { padding-inline: 3px; font-size: .74rem; }
   .row a { padding-block: 4px; }
 }
+/* The first screen: no window, everything stands on the street itself.
+   --rope: how far down the washing line reaches; --house: how much of the side our building takes. */
+#start.home {
+  position: fixed; inset: 0; width: auto; margin: 0; padding: 0 max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  display: grid; grid-template-columns: auto auto; gap: 10px 14px; justify-content: center; align-content: start; justify-items: center; align-items: center; overflow: hidden; text-align: center; isolation: isolate;
+}
+#start.home > *, .home .launch > * { grid-column: 1 / -1; grid-row: auto; margin: 0; }
+#start.home > .launch { display: contents; }
+#start.home > #laundry, #start.home > .tools { grid-area: auto; }
+#laundry { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; font-weight: 700; }
+#laundry .cloth, #laundry .stain { transform-box: fill-box; }
+#laundry .cloth { transform-origin: 50% 0; }
+#laundry .stain { transform-origin: 50% 40%; }
+.home h1 { height: var(--rope, 200px); color: transparent; font-size: 1.4rem; overflow: hidden; align-content: end; } /* the cloths show it */
+.home .tools { position: absolute; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); display: flex; gap: 7px; direction: ltr; }
+.flip .home .tools { left: auto; right: max(10px, env(safe-area-inset-right)); flex-direction: row-reverse; }
+.tools button, .tools a { display: grid; place-items: center; height: 46px; min-height: 0; border: 3px solid var(--ink); border-radius: 14px; background: #fff; color: inherit; font-weight: 700; font-size: .9rem; text-decoration: none; }
+.tools button { width: 46px; padding: 0; }
+.tools a { padding: 0 9px; }
+.tools svg { width: 26px; height: 26px; }
+.tools [data-toggle]:not(.on) { background: #eceaf2; }
+.tools .on .off, .tools button:not(.on) .on { display: none; }
+.home #btn-play { font-size: 1.6rem; min-height: 66px; padding: 4px 38px 8px; border-width: 4px; border-radius: 22px; box-shadow: 0 6px 0 var(--ink); }
+.home #btn-play:active { box-shadow: 0 1px 0 var(--ink); }
+.home #btn-together { min-height: 54px; align-content: center; padding-inline: 20px; border-radius: 16px; }
+.home .hint, .home .age, .home #rotate { padding: 3px 14px; border-radius: 13px; background: var(--paper); font-size: .92rem; line-height: 1.35; text-wrap: balance; }
+.home #rotate { display: none; background: #dff5ee; }
+.home .age { font-size: .82rem; }
+.home #dare { justify-items: center; }
+.home [data-solo] { min-height: 44px; }
+.tally { display: flex; gap: 8px; align-items: center; justify-content: center; }
+.tally .small { margin: 0; padding: 4px 16px; border-radius: 99px; background: var(--ink); color: #fff; font-size: 1rem; line-height: 1.35; }
+#btn-album { min-height: 44px; padding: 2px 14px; font-size: .95rem; background: #dff5ee; white-space: nowrap; }
+.dared #btn-together, .dared .tally { display: none; } /* a challenge comes first */
+/* The places: a picture of each. */
+.home #worlds { gap: 9px; justify-content: center; width: min(100%, 660px); }
+#worlds label { flex: 1 1 0; min-width: 0; }
+#worlds span { display: block; place-items: normal; position: relative; min-width: 0; min-height: 0; padding: 0; overflow: hidden; border: 3px solid var(--ink); border-radius: 14px; background: var(--paper); transition: transform .14s cubic-bezier(.23, 1, .32, 1); }
+#worlds img { display: block; width: 100%; height: var(--shot, 100px); object-fit: cover; object-position: 50% 82%; }
+#worlds b { display: block; padding: 2px 0 4px; font-weight: 700; line-height: 1.3; }
+#worlds input:checked + span { color: inherit; box-shadow: 0 0 0 4px var(--yolk), 0 0 0 7px var(--ink); }
+#worlds input:checked + span b { background: var(--yolk); }
+#worlds em { display: none; position: absolute; top: 4px; right: 4px; padding: 0 8px; border-radius: 99px; background: #d7263d; color: #fff; font-style: normal; font-weight: 700; font-size: .75rem; line-height: 1.5; }
+#worlds.fresh em { display: block; } /* today's street is still waiting */
+#worlds i { position: absolute; left: 4px; top: 2px; font-style: normal; font-size: 1.35rem; line-height: 1.3; }
+#worlds .night img { filter: hue-rotate(28deg) brightness(.55) saturate(1.2); }
+@media (hover: hover) and (pointer: fine) { #worlds label:hover span { transform: translateY(-3px); } }
+@media (orientation: landscape) {
+  #start.home { padding-left: max(var(--house, 200px), 10px); }
+  .flip #start.home { padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(var(--house, 200px), 10px); }
+  .home:not(.dared) .launch #btn-play:has(+ #btn-together:not([hidden])) { grid-column: 1; justify-self: end; }
+  .home .launch #btn-together { grid-column: 2; justify-self: start; }
+}
+@media (orientation: landscape) and (min-height: 321px) {
+  #start.home > .tally { grid-area: auto; position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); }
+  .flip #start.home > .tally { right: auto; left: max(12px, env(safe-area-inset-left)); }
+}
+@media (orientation: landscape) and (min-height: 600px) { #start.home { gap: 18px; --shot: clamp(80px, 15vh, 130px); } }
+@media (orientation: landscape) and (max-height: 599px) {
+  #start.home { gap: 7px 12px; --shot: 48px; }
+  .home #btn-play { font-size: 1.35rem; min-height: 54px; padding: 2px 30px 5px; }
+  .home #worlds { width: min(100%, 480px); }
+  .home .hint { font-size: .85rem; }
+  .home .age { font-size: .78rem; }
+}
+@media (orientation: landscape) and (max-height: 420px) { .home .age { display: none; } }
+@media (orientation: landscape) and (max-height: 320px) { /* a phone on its side under the browser's bars */
+  #start.home { gap: 5px 10px; --shot: 30px; }
+  .home #btn-play { font-size: 1.2rem; min-height: 44px; border-width: 3px; box-shadow: 0 4px 0 var(--ink); }
+  .home #btn-together { min-height: 44px; }
+  #btn-together small { display: none; }
+  .home #worlds { width: min(100%, 430px); }
+  #worlds b { font-size: .85rem; padding: 0 0 2px; }
+  .tools button, .tools a { height: 44px; }
+  .tally .small { font-size: .82rem; padding: 2px 12px; }
+  #btn-album { font-size: .82rem; }
+  .home .hint { font-size: .78rem; padding-block: 1px; }
+  .home #dare { grid-auto-flow: column; gap: 10px; align-items: center; }
+}
+@media (orientation: portrait) {
+  #start.home > .tally { grid-row: 2; }
+  .home #worlds { --shot: clamp(38px, 7.4vh, 120px); gap: 8px; }
+  .home #rotate, .home .age { max-width: calc(100% - var(--house, 90px)); justify-self: end; }
+  html[dir=rtl]:not(.flip) .home #rotate, html[dir=rtl]:not(.flip) .home .age, html[dir=ltr].flip .home #rotate, html[dir=ltr].flip .home .age { justify-self: start; }
+}
+@media (orientation: portrait) and (max-width: 700px) and (pointer: coarse) and (min-height: 740px) { .home:not(.dared) #rotate { display: block; } }
+@media (orientation: portrait) and (max-width: 700px) and (max-height: 810px) { .home .age { display: none; } }
+@media (orientation: portrait) and (max-width: 700px) and (max-height: 760px) {
+  #start.home { gap: 8px 10px; }
+  .home:not(.dared) .launch #btn-play:has(+ #btn-together:not([hidden])) { grid-column: 1; }
+  .home #btn-together { grid-column: 2; padding-inline: 14px; }
+  .home #btn-play { font-size: 1.25rem; min-height: 56px; padding: 2px 20px 5px; }
+  #btn-together small { display: none; }
+  .home .hint { font-size: .85rem; }
+  .tally .small { font-size: .88rem; padding-inline: 12px; }
+  #btn-album { font-size: .88rem; padding-inline: 11px; }
+}
+@media (orientation: portrait) and (min-width: 700px) {
+  #start.home { gap: 20px; }
+  .home #btn-play { font-size: 2rem; min-height: 80px; padding-inline: 54px; }
+  .home #btn-together { font-size: 1.25rem; min-height: 64px; }
+  .home .hint { font-size: 1.1rem; }
+  .tally .small, #btn-album { font-size: 1.15rem; }
+}
+@media (max-width: 350px) {
+  .home #btn-play { font-size: 1.1rem; padding-inline: 14px; }
+  .home #btn-together { padding-inline: 10px; font-size: .92rem; }
+  .tally .small { font-size: .85rem; padding-inline: 10px; }
+  #btn-album { font-size: .8rem; padding-inline: 9px; }
+  #worlds b { font-size: .85rem; }
+}
+
+/* Settings and the album open over the first screen. */
+dialog { color: inherit; }
+dialog::backdrop { background: rgba(43, 37, 64, .5); }
+dialog[open] { animation: enter .2s cubic-bezier(.23, 1, .32, 1); }
+@keyframes enter { from { opacity: 0; transform: scale(.96); } }
+#settings .switches { display: grid; gap: 8px; }
+#settings .switches button { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: start; min-height: 48px; }
+#settings .switches [data-toggle]::after { content: ""; flex: none; width: 48px; height: 26px; border: 3px solid var(--ink); border-radius: 99px; background: radial-gradient(circle, #fff 7px, transparent 8px) 0 50% / 22px 100% no-repeat #cfcadb; }
+#settings .switches .on::after { background-color: var(--teal); background-position: 100% 50%; }
+[dir=rtl] #settings .switches [data-toggle]::after { background-position: 100% 50%; }
+[dir=rtl] #settings .switches .on::after { background-position: 0 50%; }
+#settings .hint { margin: 0; }
+#settings .row { gap: 6px 18px; }
+#settings .row .primary { flex-basis: 100%; min-height: 48px; font-size: 1.1rem; border-width: 3px; }
+@media (orientation: landscape) and (max-height: 540px) {
+  #settings { width: min(640px, calc(100% - 20px)); padding-block: 8px 12px; }
+  #settings h2 { margin: 0 0 4px; font-size: 1.3rem; }
+  #settings .switches { grid-template-columns: 1fr 1fr; }
+  #settings .hint { grid-column: 1 / -1; order: 1; font-size: .85rem; }
+  #settings .keys { display: none; }
+  #settings .row { margin-top: 8px; }
+  #settings .row .primary { flex-basis: auto; }
+}
+#album { width: min(760px, calc(100% - 20px)); padding-top: 0; }
+#album .head { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0 8px; background: var(--paper); }
+#album h2 { margin: 0; font-size: 1.3rem; }
+#album .hint { margin: 0 0 10px; }
+#album ul { grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 9px; margin: 0; }
+#album li { display: grid; justify-items: center; align-content: start; padding: 6px 4px 8px; border: 3px solid var(--ink); border-radius: 14px; background: #dff1f6; text-align: center; line-height: 1.25; }
+#album li::before { content: none; }
+#album canvas { position: static; width: 84px; height: 84px; cursor: default; }
+#album b { font-weight: 700; font-size: .95rem; }
+#album small { font-size: .82rem; }
+#album .rare { background: #ffe39a; }
+#album .missing { background: #f1eff6; border-style: dashed; border-color: #8d879b; }
+#album .missing.rare { background: #fff3d0; }
+
+/* The first throw ever: a finger shows how. */
+#teach { position: fixed; left: 0; top: 0; pointer-events: none; }
+#teach svg { display: block; width: 60px; height: 70px; margin: -8px 0 0 -26px; }
+#teach-text { position: fixed; left: 50%; top: 30%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); padding: 8px 24px; border-radius: 22px; pointer-events: none; background: var(--ink); color: #fff; font-size: 1.4rem; font-weight: 700; text-align: center; }
+@media (orientation: portrait) { #teach-text { top: 44%; font-size: 1.2rem; } }
+/* An egg breaks over the first screen and runs down off the street. */
+#splat { position: fixed; inset: 0; pointer-events: none; background: #fffdf6; display: grid; place-items: center; }
+#splat .edge { position: absolute; bottom: calc(100% - 1px); left: 0; width: 100%; height: 12vh; }
+#splat .yolk { width: min(46vmin, 300px); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 #from-file { position: fixed; inset: 35% 16px auto; max-width: 480px; margin: auto; padding: 24px; text-align: center; font-size: 1.2rem; background: var(--paper); border: 4px solid var(--ink); border-radius: 24px; }

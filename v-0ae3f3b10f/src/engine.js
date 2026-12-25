@@ -1,6 +1,7 @@
 // Game rules only: no DOM, no drawing, no clock. Same seed + same inputs = same game.
 import { WORLD, WORLDS, RULES, PEOPLE, AIR, SPECIALS, GUESTS, BOSS, HOP, DRAGON, WAVE, GUARD, rulesFor } from './config.js';
 import { offer, cartonOf, reloadTime, stairsTime, callTime, slipTime, priceOf, doubled } from './cards.js';
+import { rareOf } from './album.js';
 import { airY, touchesAir, nextFlight, flightGap, makeFlight, follow, glide, tickDrone, popped, giveEggs, spill } from './air.js';
 
 export function random(seed) {
@@ -138,22 +139,28 @@ function heli(g, can) {
   g.stats.escapes += 1;
   g.stats.helis += 1;
   g.heliReady = false;
+  emptyStairs(g);
+  goTo(g, g.rules.floor, 'heli', RULES.heliTime);
+  g.move.crossed = false;
+  emit(g, 'escape', { kind: 'heli', cost });
+  return true;
+}
+// Whoever is in the building we leave does not come along.
+function emptyStairs(g) {
   for (const p of g.people) {
     if (p.state !== 'inside' && p.state !== 'search') continue;
     if (p.type === 'boss') out(g, p); // he does not give up
     else p.gone = true;
   }
   g.people = g.people.filter((p) => !p.gone);
-  goTo(g, g.rules.floor, 'heli', RULES.heliTime);
-  g.move.crossed = false;
-  emit(g, 'escape', { kind: 'heli', cost });
-  return true;
 }
+
 // Half way over the street: from now on we live across it. The street is its own mirror,
 // so everybody keeps their place on screen; those who were after us give up.
 function cross(g) {
   g.move.crossed = true;
   g.across = !g.across;
+  emptyStairs(g); // also those who ran in while we took off
   g.eggs = [];
   g.air = [];
   g.shots = [];
@@ -167,6 +174,8 @@ function cross(g) {
       p.state = HUNTERS.has(p.type) ? 'leave' : 'walk';
       p.timer = 0;
       p.dir = 1; // back toward the old building
+    } else if (p.state === 'flee' || p.state === 'leave') {
+      p.dir = 1; // away from our building, and that is the new one now
     }
   }
   for (const patch of g.glue) patch.x = WORLD.across - patch.x;
@@ -446,6 +455,8 @@ function spawn(g, dt) {
         g.known[type] = true;
       }
       const p = addPerson(g, type, fromRight ? right : -60, fromRight ? -1 : 1, rand);
+      if (g.heli && type === 'walker') p.rare = rareOf(g.world, random(Math.imul(g.seed ^ g.passed, 0x85ebca6b))()); // only a costume, on its own dice: the street stays the same
+      if (p.rare) emit(g, 'rare', { who: p.rare });
       if (g.twist?.umbrellas) p.umbrella ||= rand() < g.twist.umbrellas;
     }
   }
@@ -699,7 +710,7 @@ function award(g, p, e, base) {
 
 function hit(g, p, e) {
   const def = PEOPLE[p.type];
-  const at = { x: p.x, y: e.y, who: p.type, id: p.id, from: Math.sign(e.vx) || 1, trick: !!e.bounced, kind: e.kind ?? 'egg', up: p.up ?? 0 };
+  const at = { x: p.x, y: e.y, who: p.type, id: p.id, from: Math.sign(e.vx) || 1, trick: !!e.bounced, kind: e.kind ?? 'egg', up: p.up ?? 0, rare: p.rare };
   if (p.umbrella && e.kind !== 'tomato') { // a tomato goes straight through
     p.umbrella = false;
     if (!e.gift) g.stats.blocked += 1;
