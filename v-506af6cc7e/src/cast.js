@@ -9,6 +9,17 @@ const SKINS = ['#f6cda6', '#dca377', '#a9713f', '#f2bd92'];
 const HAIR = ['#3b2314', '#1d1a22', '#8a4b22', '#d09a42'];
 const PANTS = ['#414c70', '#5a4a6e', '#3c6270'];
 const TAU = Math.PI * 2;
+// Rare passers-by: the same body in other clothes. Their hats and faces are in rareHead.
+const RARE = {
+  clown: { body: '#ffd23f', legs: '#e0479e', skin: '#fff1e6' },
+  robot: { body: '#8fa3b8', legs: '#6b7f95', skin: '#c3d0dd' },
+  wizard: { body: '#5b3fa0', legs: '#3b2a70' },
+  king: { body: '#c8283c', legs: '#6b2a5a' },
+  diver: { body: '#2a3350', legs: '#2a3350' },
+  pirate: { body: '#fff', legs: '#5a3a2a' },
+  alien: { body: '#b9c4d6', legs: '#8f9bb3', skin: '#8fd16a' },
+  gold: { body: '#ffc933', legs: '#e8a317', skin: '#ffd75e' },
+};
 
 // Where a foot is at moment u (0..1) of a step cycle. On the ground it moves back
 // exactly as fast as the body moves forward, so feet never slide.
@@ -21,7 +32,8 @@ function foot(u, reach, lift) {
 
 export function createCast(c, pen, calm, sprites) {
   let beach = false; // there the officers are lifeguards
-  const dress = (p) => (beach && p.type === 'police' ? 'guard' : p.type);
+  const dress = (p) => (beach && p.type === 'police' ? 'guard' : p.rare || p.type);
+  const skinOf = (p) => RARE[p.rare]?.skin ?? SKINS[(p.look >> 1) % SKINS.length];
   let moods = new Map(); // how each body moves right now, by person id
   const BIG = 1.42; // the commander: the same skeleton, larger
   const hero = { arm: 0, sway: spring(180, 15), recoil: spring(240, 13), power: 0, duck: 0, thrown: 9, pop: 1 };
@@ -120,9 +132,9 @@ export function createCast(c, pen, calm, sprites) {
       c.translate(0, -14 + press);
     }
 
-    const legs = { walker: PANTS[p.look % PANTS.length], granny: '#8b6f9c', suit: '#353d58', police: '#1f3363', courier: '#3b4468', jumper: '#3c6270', neighbor: '#5d7396', detective: '#5c4a38', boss: '#22264a', guard: SKINS[(p.look >> 1) % SKINS.length] }[dress(p)];
-    const body = { walker: SHIRTS[p.look % SHIRTS.length], granny: '#b98ed0', suit: '#4d567a', police: '#2f63b8', courier: '#ff8a3c', jumper: '#a4d233', neighbor: '#e2574c', detective: '#c49a62', boss: '#343a78', guard: '#ffd23f' }[dress(p)];
-    const skin = SKINS[(p.look >> 1) % SKINS.length];
+    const legs = RARE[p.rare]?.legs ?? { walker: PANTS[p.look % PANTS.length], granny: '#8b6f9c', suit: '#353d58', police: '#1f3363', courier: '#3b4468', jumper: '#3c6270', neighbor: '#5d7396', detective: '#5c4a38', boss: '#22264a', guard: SKINS[(p.look >> 1) % SKINS.length] }[dress(p)];
+    const body = RARE[p.rare]?.body ?? { walker: SHIRTS[p.look % SHIRTS.length], granny: '#b98ed0', suit: '#4d567a', police: '#2f63b8', courier: '#ff8a3c', jumper: '#a4d233', neighbor: '#e2574c', detective: '#c49a62', boss: '#343a78', guard: '#ffd23f' }[dress(p)];
+    const skin = skinOf(p);
     const shoes = p.type === 'walker' || rides ? WHITE : INK;
     const hip = -H * 0.38;
     const bone = H * 0.182;
@@ -187,7 +199,7 @@ export function createCast(c, pen, calm, sprites) {
     };
     arm(m.hb, -5);
 
-    const kind = dress(p) === 'guard' ? 'guard' : p.type === 'walker' ? p.look % SHIRTS.length : '';
+    const kind = dress(p) === 'guard' ? 'guard' : p.rare ? p.rare : p.type === 'walker' ? p.look % SHIRTS.length : '';
     sprites.draw(`torso${p.type}${kind}`, -24, neck - 6, 48, hip - neck + 32, (k, own) => torso(k, own, p, body, neck, hip));
     if (p.type !== 'granny') {
       c.save(); // the near leg goes over the shirt hem
@@ -229,6 +241,7 @@ export function createCast(c, pen, calm, sprites) {
     if (p.umbrella) umbrella(m.hf[0], m.hf[1], H, Math.sin(u * TAU * 2) * 0.03);
     m.ages.forEach((age, i) => splat([4, -2, 6][i % 3], [neck + 12, neck - 12, neck + 22][i % 3], age));
     c.restore();
+    if (p.rare && !p.posing && p.state !== 'flee') stars(p.x, -up - H - 14 + lane, T * 0.4); // worth a look
     if (fall > 0.95) stars(p.x - p.dir * H * 0.34, -26 + lane, T);
   }
 
@@ -362,7 +375,7 @@ export function createCast(c, pen, calm, sprites) {
 
   // Head and shoulders of somebody on the stairs, seen through a window.
   function peek(p, x, y, T) {
-    const skin = SKINS[(p.look >> 1) % SKINS.length];
+    const skin = skinOf(p);
     const neck = -(p.type === 'boss' ? PEOPLE.boss.h / BIG : PEOPLE[p.type].h) * 0.68;
     c.save();
     c.translate(x, y - neck + 2);
@@ -388,7 +401,8 @@ export function createCast(c, pen, calm, sprites) {
     c.clip();
     c.fillStyle = 'rgba(43,37,64,.14)'; // soft shadow on the far side
     c.fillRect(-20, neck - 4, 13, 70);
-    if (p.type === 'walker' && p.look % 3 === 0) {
+    if (p.rare) rareShirt(c, pen, p.rare, neck, hip);
+    else if (p.type === 'walker' && p.look % 3 === 0) {
       c.fillStyle = 'rgba(255,255,255,.6)';
       for (let y = neck + 9; y < hip; y += 9) c.fillRect(-14, y, 30, 3.4);
     }
@@ -455,7 +469,7 @@ export function createCast(c, pen, calm, sprites) {
   function head(p, g, m, neck, skin, hair, T, eye, shock) {
     const y = neck - 14;
     const tone = p.type === 'granny' ? '#eceaf2' : HAIR[(p.look >> 2) % HAIR.length];
-    if (p.type === 'walker' && p.look % 2) {
+    if (p.type === 'walker' && !p.rare && p.look % 2) {
       // ponytail that swings behind the steps
       c.save();
       c.translate(-13, y - 4);
@@ -463,7 +477,7 @@ export function createCast(c, pen, calm, sprites) {
       sprites.draw(`tail${tone}`, -16, -8, 22, 26, (k, own) => own.shape(tone, () => k.ellipse(-5, 5, 5, 11, 0.5, 0, 7), 2.2));
       c.restore();
     }
-    sprites.draw(`head${dress(p)}${p.look % 16}`, -24, y - 28, 52, 50, (k, own) => face(k, own, p, y, skin, tone));
+    sprites.draw(`head${dress(p)}${p.look % 16}`, -24, y - 34, 52, 62, (k, own) => face(k, own, p, y, skin, tone));
     expression(p, y, T, eye, shock);
   }
   // The part of a head that never changes.
@@ -471,7 +485,8 @@ export function createCast(c, pen, calm, sprites) {
     pen.shape(skin, () => c.ellipse(0, y, 16, 16.5, 0, 0, 7));
     c.fillStyle = 'rgba(240,96,90,.28)';
     pen.circle(9, y + 6, 3.6);
-    if (dress(p) === 'guard') { // a red cap
+    if (p.rare) rareHead(c, pen, p.rare, y);
+    else if (dress(p) === 'guard') { // a red cap
       pen.shape('#e8362f', () => { c.arc(-1, y - 5, 16.5, Math.PI * 0.97, Math.PI * 1.97); c.closePath(); });
       pen.shape('#c42a26', () => c.roundRect(6, y - 9, 19, 4.5, 2), 2);
       c.fillStyle = '#fff';
@@ -515,6 +530,81 @@ export function createCast(c, pen, calm, sprites) {
       if (p.type === 'granny') pen.shape(tone, () => c.arc(-11, y - 16, 7.5, 0, 7), 2.2);
     }
   }
+  function rareShirt(c, pen, who, neck, hip) {
+    c.fillStyle = '#fff';
+    if (who === 'clown') {
+      for (const [x, y, tone] of [[-6, 8, '#e0334a'], [6, 13, '#2f93bd'], [-3, 21, '#3fae68'], [8, 27, '#e0334a']]) { c.fillStyle = tone; pen.circle(x, neck + y, 3.4); }
+    } else if (who === 'robot') { // a panel with lights
+      pen.shape('#dfe7ee', () => c.roundRect(-5, neck + 9, 16, 14, 2), 1.8, false);
+      for (const [x, tone] of [[-1, '#e0334a'], [4, YOLK], [8.5, '#3fae68']]) { c.fillStyle = tone; pen.circle(x, neck + 14, 1.9); }
+    } else if (who === 'wizard') {
+      c.fillStyle = YOLK;
+      for (const [x, y] of [[-6, 12], [7, 17], [0, 26]]) pen.poly(x, neck + y - 4, x + 3, neck + y, x, neck + y + 4, x - 3, neck + y);
+    } else if (who === 'king') { // fur with black spots
+      c.fillRect(1, neck - 3, 9, 60);
+      c.fillStyle = INK;
+      for (const y of [8, 17, 26]) pen.circle(5.5, neck + y, 1.4);
+    } else if (who === 'diver') {
+      c.fillStyle = '#ff8a3c';
+      c.fillRect(-14, neck + 8, 30, 4);
+      c.fillRect(3, neck, 3.5, 50);
+    } else if (who === 'pirate') {
+      c.fillStyle = '#e0334a';
+      for (let y = neck + 5; y < hip; y += 8) c.fillRect(-14, y, 30, 4);
+      c.fillStyle = INK;
+      c.fillRect(-14, hip - 3, 30, 5);
+    } else if (who === 'alien') {
+      c.fillStyle = '#7fd1cf';
+      pen.circle(5, neck + 13, 5);
+      c.fillStyle = '#e0479e';
+      pen.circle(5, neck + 13, 2.2);
+    } else {
+      c.fillStyle = 'rgba(255,255,255,.75)';
+      pen.poly(-4, neck, 3, neck, -5, hip + 4, -12, hip + 4);
+    }
+  }
+  function rareHead(c, pen, who, y) {
+    if (who === 'clown') {
+      for (const [x, dy] of [[-15, -5], [-12, -15], [12, -14]]) pen.shape('#ff6a2b', () => c.arc(x, y + dy, 8, 0, 7), 2.2);
+      pen.shape('#2f93bd', () => c.roundRect(-6, y - 27, 13, 12, 2), 2.2);
+      pen.shape('#2f93bd', () => c.ellipse(0.5, y - 15, 11, 2.8, 0, 0, 7), 2);
+      pen.shape('#e0334a', () => c.arc(14, y + 3, 4.6, 0, 7), 2);
+    } else if (who === 'robot') {
+      pen.line(INK, 3, () => { c.moveTo(0, y - 16); c.lineTo(0, y - 24); });
+      pen.shape('#e0334a', () => c.arc(0, y - 25, 3.6, 0, 7), 2);
+      pen.shape('#c3d0dd', () => c.roundRect(-16, y - 17, 33, 33, 6), 2.6);
+      pen.shape('#8fa3b8', () => c.roundRect(-20, y - 5, 6, 11, 2), 2);
+    } else if (who === 'wizard') {
+      pen.shape('#f4f1fa', () => { c.moveTo(-9, y + 6); c.quadraticCurveTo(8, y + 12, 15, y + 5); c.quadraticCurveTo(14, y + 21, 5, y + 24); c.quadraticCurveTo(-7, y + 19, -9, y + 6); }, 2);
+      pen.shape('#5b3fa0', () => { c.moveTo(-15, y - 9); c.quadraticCurveTo(-4, y - 22, -9, y - 27); c.quadraticCurveTo(6, y - 27, 15, y - 9); c.closePath(); });
+      pen.shape('#5b3fa0', () => c.ellipse(0, y - 9, 21, 4, 0, 0, 7), 2.2);
+      c.fillStyle = YOLK;
+      pen.circle(1, y - 17, 2.6);
+    } else if (who === 'king') {
+      pen.shape('#7a4a22', () => { c.moveTo(-14, y + 4); c.quadraticCurveTo(4, y + 13, 15, y + 5); c.quadraticCurveTo(12, y + 19, 2, y + 18); c.quadraticCurveTo(-12, y + 17, -14, y + 4); }, 2);
+      pen.shape(YOLK, () => { c.moveTo(-15, y - 8); c.lineTo(-17, y - 24); c.lineTo(-8, y - 17); c.lineTo(0, y - 27); c.lineTo(8, y - 17); c.lineTo(17, y - 24); c.lineTo(15, y - 8); c.closePath(); });
+      for (const [x, tone] of [[-7, '#e0334a'], [1, '#2f93bd'], [9, '#3fae68']]) { c.fillStyle = tone; pen.circle(x, y - 12, 2); }
+    } else if (who === 'diver') {
+      pen.shape('#2a3350', () => { c.arc(-1, y - 2, 17, Math.PI * 0.8, Math.PI * 1.9); c.quadraticCurveTo(2, y - 9, -14, y + 9); });
+      pen.line(INK, 6, () => { c.moveTo(-14, y + 9); c.lineTo(-17, y - 25); });
+      pen.line('#ff8a3c', 3, () => { c.moveTo(-14, y + 9); c.lineTo(-17, y - 25); });
+      pen.shape('#bfe9f7', () => c.roundRect(-5, y - 9, 23, 16, 6), 2.6, false);
+    } else if (who === 'pirate') {
+      pen.shape('#2b2540', () => { c.moveTo(-22, y - 7); c.quadraticCurveTo(-14, y - 28, 0, y - 25); c.quadraticCurveTo(14, y - 28, 22, y - 7); c.quadraticCurveTo(0, y - 14, -22, y - 7); });
+      c.fillStyle = '#fff';
+      pen.circle(1, y - 18, 3.6);
+      c.fillRect(-1, y - 16, 4, 4);
+    } else if (who === 'alien') {
+      for (const [a, b] of [[-7, -13], [7, 14]]) {
+        pen.line(INK, 3, () => { c.moveTo(a, y - 14); c.quadraticCurveTo(a, y - 23, b, y - 26); });
+        pen.shape('#e0479e', () => c.arc(b, y - 27, 3.8, 0, 7), 2);
+      }
+    } else {
+      pen.shape('#e8a317', () => { c.arc(-1, y - 3, 16.6, Math.PI * 0.86, Math.PI * 1.84); c.quadraticCurveTo(2, y - 8, -16, y + 4); }, 2.2);
+      c.fillStyle = 'rgba(255,255,255,.7)';
+      pen.ellipse(-6, y - 12, 5, 2.4);
+    }
+  }
   // Eyes and mouth. The eyes follow an egg in the air.
   function expression(p, y, T, eye, shock) {
     let lookX = 1.6;
@@ -542,6 +632,10 @@ export function createCast(c, pen, calm, sprites) {
           c.lineTo(12, y + 8.5);
         } else c.arc(7.5, y + 5.5, 4.2, 0.3, 2.4);
       });
+    }
+    if (p.rare === 'pirate') { // the patch, over the eye
+      pen.line(INK, 2, () => { c.moveTo(-14, y - 6); c.lineTo(17, y + 1); });
+      pen.circle(11, y - 1, 5.4);
     }
     if (p.type === 'boss' || p.type === 'detective') { // moustache
       c.fillStyle = p.type === 'boss' ? '#e6e3ee' : '#4a3018';

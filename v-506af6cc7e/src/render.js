@@ -15,6 +15,8 @@ import { T as words } from './strings.js'; // T is the drawing clock here
 
 const HEAD = 84; // room above the hand for the thrower's head
 const GROUND = 74; // world units of pavement and road below y=0
+// Upright phones: a closer picture that slides, and a street that stands higher, above the thumb.
+const NEAR = { share: 0.74, rest: 110, aim: 165, ground: 0.17 }; // share of the street seen at once; how far it slides, in world units; share of the height below the street
 
 // flip(): draw the building on the right. The game's own coordinates never change.
 export function createRenderer(canvas, flip = () => false) {
@@ -41,6 +43,10 @@ export function createRenderer(canvas, flip = () => false) {
   let dpr = 1;
   let view = WORLD.viewW[0];
   let s = 1; // screen pixels per world unit
+  const pan = spring(38, 12.3); // how far the closer picture slid along the street
+  let seen = WORLD.viewW[0]; // world units across the screen
+  let ground = GROUND * s; // pixels below the pavement line
+  let held = { x: 0, t: 0 }; // stays a moment where a far egg landed
   let T = 0; // drawing clock, stops while paused
   let fx = []; // drops, shells, texts, rings, lost umbrellas
   let puddles = [];
@@ -58,10 +64,10 @@ export function createRenderer(canvas, flip = () => false) {
 
   // Screen pixels to street coordinates.
   function toWorld(px, py) {
-    return { x: (mirrored() ? w - px : px) / s, y: (h - GROUND * s - py) / s };
+    return { x: (mirrored() ? w - px : px) / s + pan.x, y: (h - ground - py) / s };
   }
 
-  const toScreen = (x, y) => ({ x: mirrored() ? w - x * s : x * s, y: h - (GROUND + y) * s });
+  const toScreen = (x, y) => ({ x: mirrored() ? w - (x - pan.x) * s : (x - pan.x) * s, y: h - ground - y * s });
 
   function reset() {
     fx = [];
@@ -72,6 +78,8 @@ export function createRenderer(canvas, flip = () => false) {
     Object.assign(camera, { x: WORLD.viewW[0], v: 0 });
     Object.assign(lift, { x: WORLD.handY[0], v: 0 });
     Object.assign(room, { x: HEAD, v: 0 });
+    Object.assign(pan, { x: NEAR.rest, v: 0 });
+    held = { x: 0, t: 0 };
     cast.reset();
     flyers.reset();
     pigeons.reset();
@@ -183,10 +191,29 @@ export function createRenderer(canvas, flip = () => false) {
     }
   }
   function text(x, y, str, color, size) {
-    fx.push({ kind: 'text', x: clamp(x, 60, view - 60), y, vx: 0, vy: 0, str, color, size, t: 0, life: 1.05 });
+    fx.push({ kind: 'text', x: clamp(x, pan.x + 60, pan.x + Math.min(seen, view) - 60), y, vx: 0, vy: 0, str, color, size, t: 0, life: 1.05 });
   }
 
-  function draw(g, dt, aim) {
+  // Where the closer picture stands: by our door, a little toward a strong throw or somebody who
+  // is calling out of sight, and after an egg that flies farther than that.
+  function slide(g, dt, aim) {
+    const most = Math.max(0, view - seen);
+    held.t = Math.max(0, held.t - dt);
+    let to = g.climb > 0 || g.people.some((p) => p.state === 'inside' || p.state === 'search') ? 0 : NEAR.rest;
+    if (aim) to = Math.max(to, NEAR.rest + (NEAR.aim - NEAR.rest) * aim.power);
+    else {
+      const egg = g.eggs.find((e) => !e.gift);
+      if (egg && egg.x - seen * 0.88 > NEAR.aim) held = { x: egg.x - seen * 0.88, t: 0.35 };
+      if (held.t > 0) to = Math.max(to, held.x);
+    }
+    if (g.people.some((p) => alerting(p) && p.x > pan.x + seen)) to = Math.max(to, NEAR.aim);
+    pan.step(dt, Math.min(most, to));
+    pan.x = clamp(pan.x, 0, most);
+  }
+  const alerting = (p) => ['call', 'aim', 'whistle'].includes(p.state);
+
+  // near: the closer picture, on a screen that is held upright.
+  function draw(g, dt, aim, near = false) {
     if (!calm.matches) T += dt;
     if (calm.matches) {
       camera.x = viewWidth(g);
@@ -205,8 +232,13 @@ export function createRenderer(canvas, flip = () => false) {
     if (calm.matches) look.x = 0;
     else look.step(dt, far ? Math.max(0, far.x - view / 2) : 0);
     // As wide as the street, unless that pushes the balcony off the top.
-    s = Math.min(w / view, h / (lift.x + room.x + GROUND));
-    const base = h - GROUND * s;
+    const close = near && h > w * 1.2 && !calm.matches;
+    s = Math.min(w / (view * (close ? NEAR.share : 1)), h / (lift.x + room.x + GROUND));
+    seen = w / s;
+    ground = close ? clamp(h - (lift.x + room.x) * s, GROUND * s, Math.max(GROUND * s, h * NEAR.ground)) : GROUND * s;
+    if (close) slide(g, dt, aim);
+    else Object.assign(pan, { x: 0, v: 0 });
+    const base = h - ground;
     if (!lifted && Math.abs(room.x - HEAD) < 1) sprites.scale(s * dpr); // not while the camera pulls back: repainting every picture each step stutters
     const eye = g.eggs.find((e) => !e.gift) ?? null;
 
@@ -217,14 +249,15 @@ export function createRenderer(canvas, flip = () => false) {
     weather.sky(g.twist, w, h, s, T);
     c.translate(Math.sin(T * 71) * shake, base + Math.cos(T * 83) * shake * 0.7);
     c.scale(s, s); // from here: x right, y DOWN, pavement at 0
+    c.translate(-pan.x, 0);
     if (punch > 0) {
       const k = 1 + punch;
       c.translate(punchAt.x, -punchAt.y);
       c.scale(k, k);
       c.translate(-punchAt.x, punchAt.y);
     }
-    scenery.backdrop(g.world, view, T, look.x);
-    scenery.street(g.world, view);
+    scenery.backdrop(g.world, view, T, look.x, pan.x);
+    scenery.street(g.world, view, Math.max(230, ground / s + 4));
     const beach = g.world === 'beach';
     const { warn = 0, t = 0, dir = 0 } = g.wave ?? {};
     const wet = t > 0 ? Math.min(1, Math.sin((Math.PI * t) / WAVE.time) * 1.5) : 0;
@@ -250,10 +283,10 @@ export function createRenderer(canvas, flip = () => false) {
       c.save();
       c.translate(WORLD.across, 0);
       c.scale(-1, 1);
-      scenery.building(-1, T);
+      scenery.building(-1, T, g.world);
       c.restore();
     }
-    scenery.building(g.rules.floor, T);
+    scenery.building(g.rules.floor, T, g.world);
     weather.shade(g.twist, view);
     const indoors = g.people.filter((p) => p.state === 'inside' || p.state === 'search');
     if (g.people.some((p) => (p.state === 'inside' && p.x > WORLD.stairsX) || (p.dir === 1 && p.x < 200 && (p.state === 'leave' || p.state === 'walk')))) scenery.openDoor();
@@ -277,7 +310,8 @@ export function createRenderer(canvas, flip = () => false) {
       const at = heli.draw(flight, WORLD.handX - 68, hand(g).y + 60, T);
       if (at) cast.hanging(at[0], at[1], T);
     }
-    for (const p of order) if (!indoors.includes(p)) bubble(p, g);
+    const edge = pan.x + seen;
+    for (const p of order) if (!indoors.includes(p)) bubble(close && p.x > edge - 14 && (alerting(p) || p.type === 'boss') ? beyond(p, edge) : p, g);
     effects(dt);
     warning(g);
     c.restore();
@@ -621,6 +655,18 @@ export function createRenderer(canvas, flip = () => false) {
         c.restore();
       }
     }
+  }
+
+  // Somebody out of the closer picture is calling: the bubble waits at the edge, with an arrow.
+  function beyond(p, edge) {
+    const y = -PEOPLE[p.type].h - 46;
+    pen.shape('#ff4d4d', () => {
+      c.moveTo(edge - 3, y);
+      c.lineTo(edge - 19, y - 13);
+      c.lineTo(edge - 19, y + 13);
+      c.closePath();
+    }, 2.4, false);
+    return { ...p, x: edge - (p.type === 'boss' ? 70 : 46) };
   }
 
   // Flashing arrow over the door when someone dangerous is close to it.

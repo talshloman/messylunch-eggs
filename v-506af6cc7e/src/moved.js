@@ -11,6 +11,7 @@ export function arrive(key, { location, history, localStorage: store } = globalT
   try {
     const { save, hash } = JSON.parse(decodeURIComponent(location.hash.slice(6)));
     if (typeof hash === 'string' && LINK.test(hash)) link = hash;
+    if (save) delete save.send; // a link cannot say yes for the player
     if (save && typeof save === 'object' && !Array.isArray(save) && store.getItem(key) === null) store.setItem(key, JSON.stringify(save));
   } catch {
     /* a broken link or blocked storage: an ordinary first visit */

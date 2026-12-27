@@ -58,6 +58,7 @@ export function createInput(canvas, { onThrow, onTap, onKey, active, flip = () =
   });
 
   return {
+    reach,
     aim: () => (drag ? drag.aim : keys),
     cancel: () => (drag = null),
   };
